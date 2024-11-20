@@ -1,0 +1,21 @@
+(
+    extensions: {
+        "backend": [
+            AllDefaults,
+            Csp({
+                "/*": FromDefault ({ script_src: [ UnsafeInline ] }),
+            }),
+        ]
+    },
+    hosts: [
+        Http (
+            name: "backend",
+            path: "../frontend/",
+            extensions: ["backend"],
+            options: (
+                public_data_directory: "build",
+            ),
+        )
+    ],
+    ports: Standard(All),
+)
