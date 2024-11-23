@@ -2,63 +2,9 @@
     import * as d3 from "d3";
     import * as d3Sankey from "d3-sankey";
 
-    type Options = {
-        links: Link[];
-        format?: string | ((value: number) => string);
-        align: "left" | "right" | "center";
-        nodeLabel?: null | ((node: InternalNode) => string);
-        nodeTitle?: (node: InternalNode) => string;
-        nodeSort?: (node1: InternalNode, node2: InternalNode) => number;
-        nodeWidth?: number;
-        nodePadding?: number;
-        nodeLabelPadding?: number;
-        nodeStroke?: "currentColor" | string;
-        nodeStrokeWidth?: number;
-        nodeStrokeOpacity?: number;
-        nodeStrokeLinejoin?: string;
+    import type { Options, InternalNode, InternalLink } from "$lib/sankey";
 
-        linkSource?: (link: Link) => string;
-        linkTarget?: (link: Link) => string;
-        linkValue?: (link: Link) => number;
-        linkTitle?: (link: InternalLink) => string;
-        linkColor:
-            | "source-target"
-            | "source"
-            | "target"
-            | "currentColor"
-            | string;
-        linkStrokeOpacity?: number;
-        colors?: string[];
-        width: number;
-        height: number;
-        marginTop?: number;
-        marginRight?: number;
-        marginBottom?: number;
-        marginLeft?: number;
-    };
-    type Link = { source: string; target: string; value: number };
-    type InternalCommon = {
-        id: string;
-        value: number;
-        width: number;
-        y0: number;
-        y1: number;
-        index: number;
-    };
-    type InternalLink = InternalCommon & {
-        source: InternalNode;
-        target: InternalNode;
-    };
-    type InternalNode = InternalCommon & {
-        x0: number;
-        x1: number;
-        layer: number;
-        depth: number;
-        sourceLinks: InternalLink[];
-        targetLinks: InternalLink[];
-    };
-
-    const p: Options = $props();
+    const p: Options & { style?: string } = $props();
 
     function SankeyChart() {
         // @ts-ignore
@@ -68,6 +14,7 @@
                 : p.format;
 
         const o: Options = {
+            fontSize: 10,
             nodeLabel: (d) => d.id,
             nodeTitle: (d) => `${d.id}\n${format(d.value)}`,
             nodeSort: undefined,
@@ -163,8 +110,6 @@
 
         const svg = d3
             .select("#sankey")
-            .attr("width", o.width)
-            .attr("height", o.height)
             .attr("viewBox", [0, 0, o.width, o.height])
             .attr("style", "max-width: 100%; height: auto; height: intrinsic;");
 
@@ -247,7 +192,7 @@
         if (Tl)
             svg.append("g")
                 .attr("font-family", "sans-serif")
-                .attr("font-size", 10)
+                .attr("font-size", p.fontSize!)
                 .attr("style", "pointer-events: none;")
                 .selectAll("text")
                 .data(nodes)
@@ -286,11 +231,15 @@
     });
 </script>
 
-<svg id="sankey"></svg>
+<svg id="sankey" style={p.style}></svg>
 
 <style>
+    :global(.d3-sankey-node),
+    :global(.d3-sankey-link) {
+        transition: filter 0.1s ease-in-out;
+    }
     :global(.d3-sankey-node:hover),
     :global(.d3-sankey-link:hover) {
-        opacity: 0.5;
+        filter: opacity(0.6) saturate(1.6);
     }
 </style>
