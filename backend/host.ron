@@ -5,6 +5,11 @@
             Csp({
                 "/*": FromDefault ({ script_src: [ UnsafeInline ] }),
             }),
+            Dev(
+                Cors({
+                    "/*": (origins: ["http://localhost:5173"], methods: [ALL])
+                })
+            ),
         ]
     },
     hosts: [
