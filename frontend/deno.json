@@ -1,4 +1,5 @@
 {
+    "exclude": ["src/"],
     "fmt": {
         "indentWidth": 4,
         "exclude": ["build", "node_modules", ".svelte-kit"]
