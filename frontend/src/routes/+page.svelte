@@ -23,8 +23,6 @@
             { path: ["Mat"], value: 4000 },
         ],
     });
-    // const incomes = $derived(budgetFlat.incomes);
-    // const expenses = $derived(budgetFlat.expenses);
     const findIdx = (tree: Entry[], id: string): number => {
         const segments = id.split("\0").length;
         return tree.findIndex(

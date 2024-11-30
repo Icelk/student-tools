@@ -6,10 +6,6 @@
 
     const p: Options & { style?: string } = $props();
 
-    $effect(() => {
-        console.log("sankey update", p.links);
-    });
-
     function SankeyChart() {
         // @ts-ignore
         let format: (value: number) => string =
@@ -42,7 +38,6 @@
             marginRight: 1,
             marginBottom: 5,
             marginLeft: 1,
-            middle: 0,
             ...p,
         };
 
@@ -61,8 +56,6 @@
         const LT = d3.map(o.links, o.linkTarget).map(intern);
         // @ts-ignore
         const LV = d3.map(o.links, o.linkValue);
-        // @ts-ignore
-        const LM = d3.map(o.links, (l) => l.mutual);
         const preNodes = Array.from(d3.union(LS, LT), (id) => ({ id }));
         // @ts-ignore
         const N = d3.map(preNodes, (node: InternalNode) => node.id).map(intern);
@@ -80,7 +73,6 @@
             value: LV[i],
             // mutual: LM[i],
         })) as any;
-        console.log(o.links, nodes);
 
         // Ignore a group-based linkColor option if no groups are specified.
         if (!N && ["source", "target", "source-target"].includes(o.linkColor))
@@ -116,10 +108,6 @@
         const Tt = o.nodeTitle == null ? null : d3.map(nodes, o.nodeTitle);
         // @ts-ignore
         const Lt = o.linkTitle == null ? null : d3.map(links, o.linkTitle);
-        // @ts-ignore
-        const Lm = d3.map(links, (l) => l.mutual || false);
-        console.log(links);
-        console.log(Lm);
 
         // A unique identifier for clip paths (to avoid conflicts).
         const uid = `O-${Math.random().toString(16).slice(2)}`;
@@ -224,7 +212,6 @@
                     d.x0 < o.width / 2 ? "start" : "end",
                 )
                 .attr("text-decoration", (p, i) => {
-                    console.log(p.targetLinks[0], i, i > o.middle);
                     const links = i > o.middle ? p.targetLinks : p.sourceLinks;
                     return links.length > 0 &&
                         (links[0] as any)[o.underlineKey!]
