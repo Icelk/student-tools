@@ -23,12 +23,20 @@ export type Options = {
     colors?: string[];
     width: number;
     height: number;
+    italicKey?: string;
+    underlineKey?: string;
     marginTop?: number;
     marginRight?: number;
     marginBottom?: number;
     marginLeft?: number;
+    middle: number;
 };
-export type Link = { source: string; target: string; value: number };
+export type Link = {
+    source: string;
+    target: string;
+    value: number;
+    mutual?: number;
+};
 
 type InternalCommon = {
     id: string;

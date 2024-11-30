@@ -6,6 +6,10 @@
 
     const p: Options & { style?: string } = $props();
 
+    $effect(() => {
+        console.log("sankey update", p.links);
+    });
+
     function SankeyChart() {
         // @ts-ignore
         let format: (value: number) => string =
@@ -32,10 +36,13 @@
                 `${d.source.id} → ${d.target.id}\n${format(d.value)}`,
             linkStrokeOpacity: 0.5,
             colors: [...d3.schemeTableau10],
+            italicKey: "",
+            underlineKey: "",
             marginTop: 5,
             marginRight: 1,
             marginBottom: 5,
             marginLeft: 1,
+            middle: 0,
             ...p,
         };
 
@@ -54,6 +61,8 @@
         const LT = d3.map(o.links, o.linkTarget).map(intern);
         // @ts-ignore
         const LV = d3.map(o.links, o.linkValue);
+        // @ts-ignore
+        const LM = d3.map(o.links, (l) => l.mutual);
         const preNodes = Array.from(d3.union(LS, LT), (id) => ({ id }));
         // @ts-ignore
         const N = d3.map(preNodes, (node: InternalNode) => node.id).map(intern);
@@ -64,11 +73,14 @@
         const nodes: InternalNode[] = d3.map(preNodes, (_, i) => ({
             id: N[i],
         })) as any;
-        const links: InternalLink[] = d3.map(o.links, (_, i) => ({
+        const links: InternalLink[] = d3.map(o.links, (l, i) => ({
+            ...l,
             source: LS[i],
             target: LT[i],
             value: LV[i],
+            // mutual: LM[i],
         })) as any;
+        console.log(o.links, nodes);
 
         // Ignore a group-based linkColor option if no groups are specified.
         if (!N && ["source", "target", "source-target"].includes(o.linkColor))
@@ -104,6 +116,10 @@
         const Tt = o.nodeTitle == null ? null : d3.map(nodes, o.nodeTitle);
         // @ts-ignore
         const Lt = o.linkTitle == null ? null : d3.map(links, o.linkTitle);
+        // @ts-ignore
+        const Lm = d3.map(links, (l) => l.mutual || false);
+        console.log(links);
+        console.log(Lm);
 
         // A unique identifier for clip paths (to avoid conflicts).
         const uid = `O-${Math.random().toString(16).slice(2)}`;
@@ -191,7 +207,7 @@
 
         if (Tl)
             svg.append("g")
-                .attr("font-family", "sans-serif")
+                // .attr("font-family", "sans-serif")
                 .attr("font-size", p.fontSize!)
                 .attr("style", "pointer-events: none;")
                 .selectAll("text")
@@ -207,6 +223,20 @@
                 .attr("text-anchor", (d) =>
                     d.x0 < o.width / 2 ? "start" : "end",
                 )
+                .attr("text-decoration", (p, i) => {
+                    console.log(p.targetLinks[0], i, i > o.middle);
+                    const links = i > o.middle ? p.targetLinks : p.sourceLinks;
+                    return links.length > 0 &&
+                        (links[0] as any)[o.underlineKey!]
+                        ? "underline"
+                        : "";
+                })
+                .attr("font-style", (p, i) => {
+                    const links = i > o.middle ? p.targetLinks : p.sourceLinks;
+                    return links.length > 0 && (links[0] as any)[o.italicKey!]
+                        ? "italic"
+                        : "";
+                })
                 // @ts-ignore
                 .text(({ index: i }) => Tl[i]);
 

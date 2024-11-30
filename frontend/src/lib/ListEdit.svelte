@@ -1,21 +1,37 @@
 <script lang="ts">
     const {
         entries,
-        onChangeRepeat,
+        bools,
         onChangeValue,
-        repeatInterval,
+        onDelete,
     }: {
         entries: { name: string; value: number; id: string; repeat: boolean }[];
-        onChangeRepeat: (id: string, repeat: boolean) => void;
+        bools: {
+            [name: string]: {
+                displayName: string;
+                value: boolean;
+                onChange: (id: string, newValue: boolean) => void;
+            };
+        };
         onChangeValue: (id: string, value: number) => void;
         onDelete: (id: string) => void;
-        repeatInterval: string;
     } = $props();
-
+    const nf = Intl.NumberFormat("sv-SE");
+    const formatSek = (n: number) => nf.format(n).replace(",", ".");
     entries.sort((a, b) => (a.id < b.id ? -1 : 1));
 </script>
 
 <table>
+    <thead>
+        <tr>
+            <th>Category</th>
+            <th>Value (editable)</th>
+            {#each Object.entries(bools) as [name, bool] (name)}
+                <th>{bool.displayName ?? name}</th>
+            {/each}
+            <th>Remove</th>
+        </tr>
+    </thead>
     <tbody>
         {#each entries as entry}
             <tr>
@@ -24,33 +40,109 @@
                 </td>
                 <td>
                     <input
-                        type="number"
-                        value={entry.value}
+                        type="text"
+                        class="number-input"
+                        value={formatSek(entry.value)}
                         onchange={(e) => {
-                            const v = +e.currentTarget.value;
+                            const v = +e.currentTarget.value.replace(/\W/, "");
                             if (isFinite(v)) onChangeValue(entry.id, v);
                         }}
                     />
                     SEK
                 </td>
+                {#each Object.entries(bools) as [name, bool] (name)}
+                    <td>
+                        <div class="td-checkbox">
+                            <input
+                                type="checkbox"
+                                name={bool.displayName ?? name}
+                                checked={bool.value}
+                                onchange={(e) => {
+                                    bool.onChange(
+                                        entry.id,
+                                        e.currentTarget.checked,
+                                    );
+                                }}
+                            />
+                        </div>
+                    </td>
+                {/each}
                 <td>
-                    Repeat {repeatInterval}
-                    <input
-                        type="checkbox"
-                        name={`repeat ${repeatInterval}`}
-                        checked={entry.repeat}
-                        onchange={(e) => {
-                            onChangeRepeat(entry.id, e.currentTarget.checked);
-                        }}
-                    />
-                </td>
-                <td>
-                <span onclick={() => onDelete(entry.id)}>
-
-                Delete
-                </span>
+                    <button
+                        class="delete"
+                        aria-label="remove"
+                        onclick={() => onDelete(entry.id)}
+                    >
+                        <svg
+                            xmlns="http://www.w3.org/2000/svg"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke-width="1.5"
+                            stroke="currentColor"
+                            class="size-6"
+                        >
+                            <path
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0"
+                            />
+                        </svg>
+                    </button>
                 </td>
             </tr>
         {/each}
     </tbody>
 </table>
+
+<style>
+    table {
+        border: 2px solid #4f4f4f3f;
+        border-radius: 20px;
+        padding: 10px;
+        background-color: #6f6f6f1f;
+    }
+    table tbody tr:nth-child(1) td {
+        padding-top: 10px;
+    }
+    table thead th {
+        text-align: left;
+        border-bottom: 2px solid #4f4f4f3f;
+        padding-bottom: 5px;
+        padding-left: 10px;
+        padding-right: 10px;
+        font-weight: 700;
+    }
+    .number-input {
+        background: none;
+        border: none;
+        font-size: inherit;
+        font-family: inherit;
+        width: 6em;
+        text-align: right;
+    }
+    .td-checkbox {
+        display: flex;
+        justify-content: center;
+    }
+    .td-checkbox input {
+        height: 1.8em;
+        margin: 0;
+        width: 100%;
+        filter: saturate(0);
+    }
+    .delete {
+        appearance: none;
+        background: none;
+        border: none;
+        margin: 0;
+        padding: 0;
+        cursor: pointer;
+        display: flex;
+        justify-content: center;
+        width: 100%;
+    }
+    .delete svg {
+        height: 1.8em;
+        margin-top: -2px;
+    }
+</style>

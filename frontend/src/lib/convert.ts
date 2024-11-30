@@ -12,15 +12,20 @@ type Tree = {
     children: Map<string, Tree>
 }
 
-export function toSankey(incomes: Data, expenses: Data): Link[] {
+export function toSankey(
+    incomes: Data,
+    expenses: Data,
+): { links: Link[]; middle: number } {
     const it = toTree(incomes)
     const et = toTree(expenses)
+    console.log(et)
 
     const list: Link[] = []
 
     const recurseIt = (tree: Tree) => {
         if (tree.path.length > 0) {
             list.push({
+                ...tree,
                 source: tree.path.at(-1)!,
                 target: tree.path.at(-2) ?? "",
                 value: tree.value,
@@ -33,6 +38,7 @@ export function toSankey(incomes: Data, expenses: Data): Link[] {
     const recurseEt = (tree: Tree) => {
         if (tree.path.length > 0) {
             list.push({
+                ...tree,
                 source: tree.path.at(-2) ?? "",
                 target: tree.path.at(-1)!,
                 value: tree.value,
@@ -42,11 +48,13 @@ export function toSankey(incomes: Data, expenses: Data): Link[] {
         tree.children.forEach((tree) => recurseEt(tree))
     }
     recurseIt(it)
+    const middle = list.length
     recurseEt(et)
-    return list
+    return { links: list, middle }
 }
 
 function toTree(data: Data): Tree {
+    console.log(data)
     const tree: Tree = {
         value: 0,
         path: [],
@@ -70,7 +78,14 @@ function toTree(data: Data): Tree {
     const getTree = (path: string[]) => nextLevel(tree, path, 0)
     data.forEach((d) => {
         const child = getTree(d.path.split("\0"))
-        child.value = d.value
+        for (const prop in d) {
+            if (prop === "path" || prop === "children") continue
+            console.log("set prop", prop, d[prop])
+            // @ts-ignore: just set them all
+            child[prop] = d[prop]
+        }
+        console.log(d.path, child)
+        console.log(getTree(d.path.split("\0")))
     })
     const depthFirstSearch = (tree: Tree) => {
         tree.children.forEach((t) => depthFirstSearch(t))
@@ -80,11 +95,13 @@ function toTree(data: Data): Tree {
             .reduce((acc, v) => acc + v.value, 0)
     }
     depthFirstSearch(tree)
+    console.log(tree)
+    // console.log(getTree(["Boende", "Person 2"]))
     return tree
 }
 
 export function toNull(data: { path: string[]; value: number }[]): Data {
-    return data.map((d) => ({ path: d.path.join("\0"), value: d.value }))
+    return data.map((d) => ({ ...d, path: d.path.join("\0") }))
 }
 export function toEditList(
     data: Data,
