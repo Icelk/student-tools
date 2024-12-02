@@ -16,6 +16,8 @@ export function toSankey(
     incomes: Data,
     expenses: Data,
 ): { links: Link[]; middle: number } {
+    incomes = incomes.filter((v) => v.value > 0)
+    expenses = expenses.filter((v) => v.value > 0)
     const it = toTree(incomes)
     const et = toTree(expenses)
     console.log(et)

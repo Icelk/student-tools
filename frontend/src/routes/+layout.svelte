@@ -2,6 +2,8 @@
     import "./style.css";
 
     import { footerState } from "$lib/footer.svelte";
+    import { goto } from "$app/navigation";
+    import { page } from "$app/stores";
 
     const startYear = 2024;
     const date = new Date();
@@ -27,6 +29,9 @@
         "December",
     ];
     const currentMonth = date.getMonth();
+    const goToEdit = $derived(
+        $page.url.pathname === "/index.html" || location.pathname === "/",
+    );
 </script>
 
 <head>
@@ -67,9 +72,9 @@
             </select>
         </div>
         <div>
-            <button>Edit</button><span
-                style="width: 0.5em; display: inline-block;"
-            ></span><svg
+            <button onclick={() => goto(goToEdit ? "/edit" : "/")}
+                >{goToEdit ? "Edit" : "View"}</button
+            ><span style="width: 0.5em; display: inline-block;"></span><svg
                 xmlns="http://www.w3.org/2000/svg"
                 fill="none"
                 viewBox="0 0 24 24"

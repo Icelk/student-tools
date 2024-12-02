@@ -1,9 +1,9 @@
 //! # TODO
 //!
-//! - Calendar (two dropdowns, year and month)
-//! - edit view toggle
+//! - [x] Calendar (two dropdowns, year and month)
+//! - [x] edit view toggle
 //! - Search for category (fuzzy)
-//! - ignore with 0 value
+//! - [x] ignore with 0 value
 //! - savings UI
 //! - savings in sankey
 //! - rename values
