@@ -7,27 +7,16 @@
     import { footerState } from "$lib/footer.svelte";
     import * as d3 from "d3";
 
-    type Entry = {
-        path: string;
-        value: number;
-        repeat?: boolean;
-        mutual?: boolean;
-    };
-
     setTestData();
-    const findIdx = (tree: Entry[], id: string): number => {
-        return tree.findIndex((entry) => entry.path === id);
-    };
-    const getIdx = (tree: Entry[], id: string): Entry =>
-        tree[findIdx(tree, id)];
+    const { middle, links } = $derived(
+        toSankey(monthData.data.incomes, monthData.data.expenses),
+    );
 
-    const { data, middle, links } = $derived({
-        data: monthData.data!,
-        ...toSankey(monthData.data.incomes, monthData.data.expenses),
-    });
+    let addOpen = $state(false);
 </script>
 
 <div style="display: flex; align-items: center; flex-direction: column;">
+    <div style="height: 3em"></div>
     <div style="width: min(90vw, 90ch);">
         {#await monthData.promise}
             Loading...
@@ -47,63 +36,18 @@
                 height={600}
                 fontSize={20}
             />
-            <h1>Expenses</h1>
-            <ListEdit
-                entries={toEditList(data.expenses)}
-                bools={{
-                    repeat: {
-                        value: false,
-                        displayName: "Repeat monthly",
-                        onChange: (id, b) => {
-                            console.log(
-                                id,
-                                data.expenses,
-                                findIdx(data.expenses, id),
-                            );
-                            getIdx(data.expenses, id).repeat = b;
-                            console.log(data.expenses);
-                        },
-                    },
-                    mutual: {
-                        value: false,
-                        displayName: "Mutual",
-                        onChange: (id, b) => {
-                            getIdx(data.expenses, id).mutual = b;
-                        },
-                    },
-                }}
-                onDelete={(id) => {
-                    let idx = findIdx(data.expenses, id);
-                    data.expenses.splice(idx, 1);
-                }}
-                onChangeValue={(id, v) => {
-                    getIdx(data.expenses, id).value = v;
-                }}
-            />
-            <h1>Incomes</h1>
-            <ListEdit
-                entries={toEditList(data.incomes)}
-                bools={{
-                    repeat: {
-                        value: false,
-                        displayName: "Repeat monthly",
-                        onChange: (id, b) => {
-                            getIdx(data.incomes, id).repeat = b;
-                        },
-                    },
-                }}
-                onDelete={(id) => {
-                    let idx = findIdx(data.incomes, id);
-                    data.incomes.splice(idx, 1);
-                }}
-                onChangeValue={(id, v) => {
-                    getIdx(data.incomes, id).value = v;
-                }}
-            />
         {/await}
     </div>
     <div id="add-container">
-        <div id="add" style="bottom: {footerState.height}px;" title="Add">
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div
+            id="add"
+            style="bottom: {footerState.height}px;"
+            title="Add"
+            role="button"
+            tabindex="0"
+            onclick={() => (addOpen = true)}
+        >
             <svg
                 xmlns="http://www.w3.org/2000/svg"
                 fill="none"
@@ -122,7 +66,9 @@
     </div>
 </div>
 
-<CategorySearch close={() => console.log("close")} />
+{#if addOpen}
+    <CategorySearch close={() => (addOpen = false)} />
+{/if}
 
 <style>
     #add {

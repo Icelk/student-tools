@@ -57,7 +57,7 @@
     function handleClick(
         index: number,
         addCategory: boolean,
-        requiredStage = undefined,
+        requiredStage?: number,
     ) {
         if (requiredStage !== undefined && requiredStage !== stage) return;
         if (stage === 0 && results.length === 0) return;
@@ -113,10 +113,19 @@
     <div>
         {#if stage === 0}
             {#each trimmedResults as { refIndex, item: { name, id } }, idx}
-                <div class="item" onclick={() => handleClick(idx, false, 0)}>
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
+                <div
+                    class="item"
+                    role="button"
+                    tabindex="0"
+                    onclick={() => handleClick(idx, false, 0)}
+                >
                     {name}
+                    <!-- svelte-ignore a11y_click_events_have_key_events -->
                     <span
                         class="add-category"
+                        role="button"
+                        tabindex="0"
                         onclick={() => handleClick(idx, true, 0)}
                     >
                         <svg
