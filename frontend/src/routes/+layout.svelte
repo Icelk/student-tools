@@ -5,6 +5,8 @@
     import { goto } from "$app/navigation";
     import { page } from "$app/stores";
 
+    const { children } = $props();
+
     const startYear = 2024;
     const date = new Date();
     const currentYear = date.getFullYear();
@@ -41,11 +43,11 @@
     />
 </head>
 
-<slot />
+{@render children?.()}
 
 <div style="height: 6em;"></div>
 
-<div class="footer">
+<div bind:clientHeight={footerState.height} class="footer">
     <div
         style="width: min(70ch, 100%); display: flex; justify-content: space-between;"
     >
@@ -72,7 +74,7 @@
             </select>
         </div>
         <div>
-            <button onclick={() => goto(goToEdit ? "/edit" : "/")}
+            <button onclick={() => goto(goToEdit ? "/edit/" : "/")}
                 >{goToEdit ? "Edit" : "View"}</button
             ><span style="width: 0.5em; display: inline-block;"></span><svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -104,7 +106,6 @@
         display: flex;
         justify-content: center;
         bottom: 0;
-        /* left: 0; */
         background-color: #dfdfdf;
         width: 100vw;
         padding: 20px;
@@ -117,7 +118,5 @@
     .footer button {
         font-size: inherit;
         font-family: inherit;
-        /* border: none; */
-        /*         backgroun */
     }
 </style>
