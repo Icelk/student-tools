@@ -82,6 +82,7 @@
         } else if (stage === 2) {
             // `TODO`: sanitize
             // `TODO`: set `data.data`
+            // `TODO`: set flags equal to previous entry with same ID.
             backendFetch(
                 `/items/value?date=${footerState.year}-${footerState.month}`,
                 {

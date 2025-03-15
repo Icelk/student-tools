@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-compact_str = { version = "0.8.0", features = ["serde"] }
+compact_str = { version = "0.9.0", features = ["serde"] }
 kvarn = { version = "0.6.3", path = "../../kvarn" }
 kvarn-auth = { version = "0.2.0", path = "../../kvarn-auth" }
 moella = { version = "0.2.0", path = "../../moella", default-features = false, features = ["bin"] }

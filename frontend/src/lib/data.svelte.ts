@@ -42,7 +42,8 @@ export function setTestData() {
         expenses: toNull([
             { path: ["Boende", "Person 1"], value: 3250 },
             { path: ["Boende", `Person 2`], value: 3250 },
-            { path: ["Mat"], value: 4000 },
+            { path: ["Mat"], value: 3000 },
+            { path: ["Mat"], value: 1000 },
         ]),
     }
     data.promise = Promise.resolve(data.data)

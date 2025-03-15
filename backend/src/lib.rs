@@ -64,6 +64,7 @@ pub fn backend(
     Box::pin(async move {
         // `TODO`: fix auth
         let user = "icelk";
+
         extensions.add_prepare_single(
             format!("{}items", options.path),
             prepare!(req, host, _path, _, {
@@ -101,6 +102,12 @@ pub fn backend(
                             .await;
                         };
 
+                        let Ok(body) = req.body_mut().read_to_bytes(512).await else {
+                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                .await;
+                        };
+                        let (id, value) = 
+
                         let data = match ItemsFile::read(user, date, host).await {
                             Err(err) => {
                                 return default_error_response(
@@ -120,15 +127,46 @@ pub fn backend(
                                     .into_iter()
                                     .filter_map(|entry| Some(entry.ok()?.into_path()))
                                     .collect();
-                                let needle = format!("{date}.txt");
-                                let precedent = if let Some(idx) = files.binary_search(&needle).err() {
+                                let needle = PathBuf::from(format!("{date}.txt"));
+                                let precedent = if let Some(idx) =
+                                    files.binary_search(&needle).err()
+                                {
+                                    // idx is where it should be inserted (a.k.a. where the next
+                                    // after is right now), so we're interested in idx - 1
                                     // read old file & copy recurring & decrement
-                                }else {
+                                    if idx == 0 {
+                                        // no precedent
+                                        ItemsFile::DEFAULT_BYTES
+                                    } else {
+                                        let date =
+                                            files[idx - 1].file_stem().unwrap().to_str().unwrap();
+                                        let Ok(date) = date.parse() else {
+                                            return default_error_response(
+                                                StatusCode::INTERNAL_SERVER_ERROR,
+                                                host,
+                                                Some("invalid file names in data directory"),
+                                            )
+                                            .await;
+                                        };
+                                        match ItemsFile::read(user, date, host).await {
+                                            Ok(Some(v)) => v,
+                                            _ => ItemsFile::DEFAULT_BYTES,
+                                        }
+                                        // transform it for a new month:
+                                        // repeating stays
+                                        // _empty_for_<n> incrementing & set for all non-repeating
+                                        // remove duplicates for `_empty_for_`. If duplicate add
+                                        // `0 _empty_for_0,... <id>`
+                                        // e.g. HashMap<id, (empty_for, flags_in_common)>, when duplicate set value to
+                                        // 0. Include all flags that are common to all entries.
+                                    }
+                                } else {
                                     // no precedent
-                                    ItemsFile::default()
-                                }
-
+                                    ItemsFile::DEFAULT_BYTES
+                                };
+                                precedent
                             }
+                            // just add line
                         };
                         FatResponse::no_cache(Response::new(data))
                     }
@@ -150,13 +188,13 @@ pub fn backend(
 // PATCH /items/value?date : add new item. read file, add / edit line, write. BODY: `<id>\n<value>`
 //      IF file is empty, then search for the previous one (tokio::fs::read_dir, manually track
 //      biggest under a threshold), open and copy items with `repeat` set. copy others and set to
-//      0. Add flag e<n> for how many times it's been empty. If for more than 3 months, don't
-//      include. When value set, remove flag.
-// PATCH /items/flags?date : set item flags. item must exist. read file, add / edit line, write. BODY: `<id>\n<flags>`
-//      (flags ∈ <any>, repeat, mutual, max length of 20) just set flags
+//      0. Add flag _empty_for_<n> for how many times it's been empty. If for more than 3 months, don't
+//      include. When value set, remove flag. If duplicate, remove oldest
+// PATCH /items/flags?date : set item flags. item must exist. read file, edit line, write. BODY: `<id>\n<flags>`
+//      (flags ∈ <any>, repeat, mutual, max length of 20) just set flags (but ignore system flags)
 // DELETE /items?date : remove line BODY: `<id | "ALL">`, if "ALL", remove whole month.
 //
-// POST /create-account BODY: `<email nr. bytes in UTF8>\n<email>\n<password>`, will hang until
+// POST /create-account BODY: `<email>\n<password>`, will hang until
 //      verification mail is confirmed.
 // GET /verify-account?token
 //

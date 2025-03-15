@@ -9,7 +9,7 @@
 
     setTestData();
     const { middle, links } = $derived(
-        toSankey(monthData.data.incomes, monthData.data.expenses),
+        toSankey(monthData.data!.incomes, monthData.data!.expenses),
     );
 
     let addOpen = $state(false);
