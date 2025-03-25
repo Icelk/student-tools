@@ -1,10 +1,13 @@
 import type { Link } from "./sankey.ts"
 
-export type Data = {
-    path: string
-    value: number
-    repeat?: boolean
-}[]
+export type DataEntry = {
+    id: string
+    amount: number
+    comment: string
+    category: string[]
+    flags: Set<string>
+}
+export type Data = DataEntry[]
 
 type Tree = {
     value: number
@@ -16,8 +19,8 @@ export function toSankey(
     incomes: Data,
     expenses: Data,
 ): { links: Link[]; middle: number } {
-    incomes = incomes.filter((v) => v.value > 0)
-    expenses = expenses.filter((v) => v.value > 0)
+    incomes = incomes.filter((v) => v.amount > 0)
+    expenses = expenses.filter((v) => v.amount > 0)
     const it = toTree(incomes)
     const et = toTree(expenses)
     console.log(et)
@@ -56,8 +59,6 @@ export function toSankey(
 }
 
 function toTree(data: Data): Tree {
-    // `TODO`: support multiple occurrences of same ID
-    console.log(data)
     const tree: Tree = {
         value: 0,
         path: [],
@@ -80,15 +81,24 @@ function toTree(data: Data): Tree {
     }
     const getTree = (path: string[]) => nextLevel(tree, path, 0)
     data.forEach((d) => {
-        const child = getTree(d.path.split("\0"))
+        const child = getTree(d.category)
         for (const prop in d) {
             if (prop === "path" || prop === "children") continue
-            console.log("set prop", prop, d[prop])
-            // @ts-ignore: just set them all
-            child[prop] = d[prop]
+            //@ts-ignore
+            if (prop === "amount" && isFinite(child[prop])) {
+                // @ts-ignore: just set them all
+                child[prop] = +child[prop] + +d[prop]
+            } else {
+                // @ts-ignore: just set them all
+                child[prop] = d[prop]
+            }
         }
-        console.log(d.path, child)
-        console.log(getTree(d.path.split("\0")))
+        //@ts-ignore
+        child.value = child.amount
+        //@ts-ignore
+        if (child?.flags.has("repeat")) child.repeat = true
+        //@ts-ignore
+        if (child?.flags.has("mutual")) child.mutual = true
     })
     const depthFirstSearch = (tree: Tree) => {
         tree.children.forEach((t) => depthFirstSearch(t))
@@ -98,21 +108,20 @@ function toTree(data: Data): Tree {
             .reduce((acc, v) => acc + v.value, 0)
     }
     depthFirstSearch(tree)
-    console.log(tree)
-    // console.log(getTree(["Boende", "Person 2"]))
     return tree
 }
 
-export function toNull(data: { path: string[]; value: number }[]): Data {
-    return data.map((d) => ({ ...d, path: d.path.join("\0") }))
-}
 export function toEditList(
     data: Data,
-): { name: string; id: string; value: number; repeat: boolean }[] {
+): { name: string; id: string; value: number; bools: Set<string> }[] {
+    console.log(
+        "wauw",
+        data.map((d) => d.flags?.has("repeat")),
+    )
     return data.map((d) => ({
-        id: d.path,
-        name: d.path.replaceAll("\0", " > "),
-        repeat: d.repeat ?? false,
-        value: d.value,
+        id: d.id,
+        name: d.category.join(" > "),
+        bools: d.flags,
+        value: d.amount,
     }))
 }

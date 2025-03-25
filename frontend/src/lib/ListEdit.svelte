@@ -5,7 +5,12 @@
         onChangeValue,
         onDelete,
     }: {
-        entries: { name: string; value: number; id: string; repeat: boolean }[];
+        entries: {
+            name: string;
+            value: number;
+            id: string;
+            bools: Set<string>;
+        }[];
         bools: {
             [name: string]: {
                 displayName: string;
@@ -50,13 +55,13 @@
                     />
                     SEK
                 </td>
-                {#each Object.entries(bools) as [name, bool] (name)}
+                {#each Object.entries(bools) as [id, bool] (id)}
                     <td>
                         <div class="td-checkbox">
                             <input
                                 type="checkbox"
-                                name={bool.displayName ?? name}
-                                checked={bool.value}
+                                name={bool.displayName ?? id}
+                                checked={entry.bools.has(id)}
                                 onchange={(e) => {
                                     bool.onChange(
                                         entry.id,

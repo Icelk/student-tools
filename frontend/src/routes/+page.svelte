@@ -2,12 +2,12 @@
     import ListEdit from "$lib/ListEdit.svelte";
     import Sankey from "$lib/Sankey.svelte";
     import CategorySearch from "$lib/CategorySearch.svelte";
-    import { toSankey, toNull, toEditList } from "$lib/convert";
+    import { toSankey } from "$lib/convert";
     import { data as monthData, setTestData } from "$lib/data.svelte";
     import { footerState } from "$lib/footer.svelte";
     import * as d3 from "d3";
 
-    setTestData();
+    // setTestData();
     const { middle, links } = $derived(
         toSankey(monthData.data!.incomes, monthData.data!.expenses),
     );

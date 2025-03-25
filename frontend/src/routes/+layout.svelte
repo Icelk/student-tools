@@ -4,6 +4,7 @@
     import { footerState } from "$lib/footer.svelte";
     import { goto } from "$app/navigation";
     import { page } from "$app/stores";
+    import { fetchDate } from "$lib/data.svelte";
 
     const { children } = $props();
 
@@ -34,6 +35,10 @@
     const goToEdit = $derived(
         $page.url.pathname === "/index.html" || location.pathname === "/",
     );
+
+    $effect(() => {
+        fetchDate(footerState.year, footerState.month);
+    });
 </script>
 
 <head>

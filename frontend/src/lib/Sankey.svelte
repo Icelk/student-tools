@@ -6,6 +6,10 @@
 
     const p: Options & { style?: string } = $props();
 
+    $effect(() => {
+        console.log(p.links);
+    });
+
     function SankeyChart() {
         // @ts-ignore
         let format: (value: number) => string =
@@ -236,19 +240,23 @@
         return svg.node() as SVGElement;
     }
     $effect(() => {
+        if (p.links.length === 0) return;
         let sk = SankeyChart();
         return () => {
             if (sk) {
                 sk.innerHTML = "";
-                // while (sk.firstElementChild) {
-                //     sk.firstElementChild.remove();
-                // }
             }
         };
     });
 </script>
 
-<svg id="sankey" style={p.style}></svg>
+{#if p.links.length === 0}
+    <div style="height: 648px; display: flex; align-items: end;">
+        <h3 >This month seems to be empty</h3>
+    </div>
+{:else}
+    <svg id="sankey" style={p.style}></svg>
+{/if}
 
 <style>
     :global(.d3-sankey-node),

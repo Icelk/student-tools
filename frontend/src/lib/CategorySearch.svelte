@@ -1,32 +1,43 @@
 <script lang="ts">
-    import { data } from "./data.svelte";
+    import { data, postEntry } from "./data.svelte";
     import type { Data } from "./convert";
     import Fuse from "fuse.js";
-    import { backendFetch } from "./fetch";
     import { footerState } from "./footer.svelte";
+
+    type Item = { name: string; category: string[]; id: string };
+    type ItemExt = Item & { onlySubcategory?: boolean };
 
     const { close }: { close: () => void } = $props();
 
-    function toItems(
-        list: Data,
-        prefix: string,
-    ): { name: string; id: string }[] {
-        return list.map(({ path }) => ({
-            name: [prefix, ...path.split("\0")].join(" > "),
-            id: prefix + "\0" + path,
+    function toItems(list: Data, prefix: string): Item[] {
+        return list.map(({ id, category }) => ({
+            name: [prefix, ...category].join(" > "),
+            category: [prefix, ...category],
+            id,
         }));
     }
 
-    const items: { name: string; id: string; onlySubcategory?: boolean }[] =
-        $derived([
-            ...toItems(data.data?.expenses || [], "Expenses"),
-            ...toItems(data.data?.incomes || [], "Incomes"),
-        ]);
+    const items: ItemExt[] = $derived([
+        ...toItems(data.data?.expenses || [], "Expenses"),
+        ...toItems(data.data?.incomes || [], "Incomes"),
+    ]);
     const categorySearchItems = $derived([
         ...items,
-        { name: "Expenses", id: "Expenses", onlySubcategory: true },
-        { name: "Incomes", id: "Incomes", onlySubcategory: true },
+        {
+            name: "Expenses",
+            id: "Expenses",
+            category: ["Expenses"],
+            onlySubcategory: true,
+        },
+        {
+            name: "Incomes",
+            id: "Incomes",
+            category: ["Incomes"],
+            onlySubcategory: true,
+        },
     ]);
+
+    $inspect(categorySearchItems)
 
     const fuse = $derived(new Fuse(categorySearchItems, { keys: ["name"] }));
 
@@ -43,13 +54,25 @@
               ? "Subcategory name"
               : stage === 2
                 ? "SEK"
-                : undefined,
+                : stage === 3
+                  ? "Comment"
+                  : undefined,
     );
 
     let search = $state("");
+    $effect(() => {
+        console.log(items.map((item, i) => [item, i]));
+    });
     let results = $derived(
         search.trim() === "" || stage !== 0
-            ? items.map((item, i) => ({ refIndex: i, item }))
+            ? Object.entries(
+                  Object.fromEntries(
+                      categorySearchItems.map((item, i) => [item.name, [item, i]]),
+                  ),
+              ).map(([_, [item, i]]) => ({
+                  refIndex: i as number,
+                  item: item as ItemExt,
+              }))
             : fuse.search(search),
     );
     const overflowLimit = 6;
@@ -59,17 +82,20 @@
         console.log(search, results);
     });
 
+    let amount = null;
     let category: string[] = $state([]);
     function handleClick(
         index: number,
         addCategory: boolean,
         requiredStage?: number,
     ) {
-        if (!results[index].item.id.includes("\0")) addCategory = true;
+        if (!input.checkValidity()) return;
+        if (results[index].item.category.length < 2) addCategory = true;
         if (requiredStage !== undefined && requiredStage !== stage) return;
         if (stage === 0 && results.length === 0) return;
         if (stage === 0) {
-            category = results[index].item.id.split("\0");
+            category = results[index].item.category;
+            console.log(results[index].item.category, category);
             if (addCategory) {
                 stage = 1;
             } else {
@@ -77,18 +103,14 @@
             }
         } else if (stage === 1) {
             stage = 2;
-            // `TODO`: sanitize
             category.push(input.value);
         } else if (stage === 2) {
-            // `TODO`: sanitize
-            // `TODO`: set `data.data`
-            // `TODO`: set flags equal to previous entry with same ID.
-            backendFetch(
-                `/items/value?date=${footerState.year}-${footerState.month}`,
-                {
-                    method: "PATCH",
-                    body: `${category.join("\0")}\n${input.value}`,
-                },
+            stage = 3;
+            amount = +input.value;
+        } else if (stage === 3) {
+            postEntry(
+                { category: category, amount: amount!, comment: input.value },
+                `${footerState.year}-${footerState.month}`,
             );
             close();
             stage = 0;
@@ -103,10 +125,19 @@
 </script>
 
 <div id="container">
+    <!-- pattern: not contain space or newline -->
     <input
+        class="checkedInput"
         type="text"
         name={inputMessage}
         placeholder={inputMessage}
+        pattern={stage === 2
+            ? "[0-9]+"
+            : stage !== 3
+              ? "([^\\x20])+"
+              : undefined}
+        minlength={stage === 2 ? 1 : undefined}
+        required={stage > 0 && stage !== 3}
         bind:this={input}
         bind:value={search}
         onkeydown={(e) =>
@@ -157,7 +188,7 @@
                 </div>
             {/each}
             {#if overflow}
-                <div id="item">...</div>
+                <div class="item">...</div>
             {/if}
         {/if}
     </div>
@@ -185,6 +216,9 @@
         border-radius: 0.2em;
         font-family: inherit;
     }
+    .checkedInput:invalid {
+        border: 3px solid red;
+    }
     .item {
         padding: 1em;
         border-radius: 0.5em;
@@ -200,9 +234,9 @@
     .item:hover {
         background-color: #0000002f;
     }
-    #rest {
-        cursor: default;
-    }
+    /* #rest { */
+    /*     cursor: default; */
+    /* } */
     .add-category {
         position: absolute;
         right: 0;

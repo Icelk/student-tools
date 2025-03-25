@@ -10,6 +10,7 @@
                     "/*": (origins: ["http://localhost:5173"], methods: [ALL])
                 })
             ),
+            Custom("BudgetPlanner", ( path: "/budget/", storage_path: "data" ))
         ]
     },
     hosts: [

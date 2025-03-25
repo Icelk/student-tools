@@ -1,35 +1,44 @@
 <script lang="ts">
     import ListEdit from "$lib/ListEdit.svelte";
     import Sankey from "$lib/Sankey.svelte";
-    import { toSankey, toEditList } from "$lib/convert";
-    import { data as monthData, setTestData } from "$lib/data.svelte";
+    import {
+        toSankey,
+        toEditList,
+        type Data,
+        type DataEntry,
+    } from "$lib/convert";
+    import {
+        data as monthData,
+        setTestData,
+        deleteId,
+        updateId,
+    } from "$lib/data.svelte";
     import * as d3 from "d3";
 
-    type Entry = {
-        path: string;
-        value: number;
-        repeat?: boolean;
-        mutual?: boolean;
+    // setTestData();
+    const findIdx = (tree: Data, id: string): number => {
+        return tree.findIndex((entry) => entry.id === id);
     };
-
-    setTestData();
-    const findIdx = (tree: Entry[], id: string): number => {
-        return tree.findIndex((entry) => entry.path === id);
-    };
-    const getIdx = (tree: Entry[], id: string): Entry =>
+    const getIdx = (tree: Data, id: string): DataEntry =>
         tree[findIdx(tree, id)];
 
     const { data, middle, links } = $derived({
         data: monthData.data!,
-        ...toSankey(monthData.data.incomes, monthData.data.expenses),
+        ...toSankey(
+            monthData.data?.incomes || [],
+            monthData.data?.expenses || [],
+        ),
+    });
+    $effect(() => {
+        console.log(monthData?.data?.incomes, data?.incomes);
     });
 </script>
 
 <div style="display: flex; align-items: center; flex-direction: column;">
     <div style="width: min(90vw, 90ch);">
-        {#await monthData.promise}
+        {#if !monthData.data}
             Loading...
-        {:then _}
+        {:else}
             <Sankey
                 {links}
                 {middle}
@@ -53,29 +62,41 @@
                         value: false,
                         displayName: "Repeat monthly",
                         onChange: (id, b) => {
-                            console.log(
-                                id,
-                                data.expenses,
-                                findIdx(data.expenses, id),
-                            );
-                            getIdx(data.expenses, id).repeat = b;
-                            console.log(data.expenses);
+                            const v = getIdx(data.expenses, id);
+                            const flags = v.flags;
+                            if (b) {
+                                flags.add("repeat");
+                            } else {
+                                flags.delete("repeat");
+                            }
+                            v.flags = new Set(flags);
+                            updateId(id);
                         },
                     },
                     mutual: {
                         value: false,
                         displayName: "Mutual",
                         onChange: (id, b) => {
-                            getIdx(data.expenses, id).mutual = b;
+                            const v = getIdx(data.expenses, id);
+                            const flags = v.flags;
+                            if (b) {
+                                flags.add("mutual");
+                            } else {
+                                flags.delete("mutual");
+                            }
+                            v.flags = new Set(flags);
+                            updateId(id);
                         },
                     },
                 }}
                 onDelete={(id) => {
                     let idx = findIdx(data.expenses, id);
                     data.expenses.splice(idx, 1);
+                    deleteId(id);
                 }}
                 onChangeValue={(id, v) => {
-                    getIdx(data.expenses, id).value = v;
+                    getIdx(data.expenses, id).amount = v;
+                    updateId(id);
                 }}
             />
             <h1>Incomes</h1>
@@ -86,18 +107,28 @@
                         value: false,
                         displayName: "Repeat monthly",
                         onChange: (id, b) => {
-                            getIdx(data.incomes, id).repeat = b;
+                            const v = getIdx(data.incomes, id);
+                            const flags = v.flags;
+                            if (b) {
+                                flags.add("repeat");
+                            } else {
+                                flags.delete("repeat");
+                            }
+                            v.flags = new Set(flags);
+                            updateId(id);
                         },
                     },
                 }}
                 onDelete={(id) => {
                     let idx = findIdx(data.incomes, id);
                     data.incomes.splice(idx, 1);
+                    deleteId(id);
                 }}
                 onChangeValue={(id, v) => {
-                    getIdx(data.incomes, id).value = v;
+                    getIdx(data.incomes, id).amount = v;
+                    updateId(id);
                 }}
             />
-        {/await}
+        {/if}
     </div>
 </div>

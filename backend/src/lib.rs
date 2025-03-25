@@ -4,10 +4,16 @@
 //! - [x] edit view toggle
 //! - [x] Search for category (fuzzy)
 //! - [x] ignore with 0 value
-//! - implement server communication
+//! - [x] make backend work
+//! - [ ] make query parameter date= and not just ?
+//! - [ ] impl auth on backend
+//! - [ ] Add template button for empty month to populate with categories
+//! - [ ] LAUUUUNCH start using it!!
+//! - [ ] impl account page
+//! - [x] implement server communication
 //! - savings UI
 //! - savings in sankey
-//! - rename values
+//! - [x] rename values
 //! - offline mode
 //! - strategies for shared economy
 //! - share economy with someone (accept in profile page, only one shared economy at a time)
@@ -19,15 +25,16 @@
 //!
 //! # Shared economy
 //!
-//! - different "account id"
+//! - different "account id" (add that as a query parameter)
 //! - create with template (even out pay, proportional out pay)
 //! - incomes can be linked with result in UI
 
 use kvarn::prelude::*;
 
+use core::str;
+use std::fmt::Write;
+use std::iter::once;
 use std::str::FromStr;
-
-const DATA_BASE_PATH: &str = "data";
 
 #[derive(serde::Deserialize)]
 pub struct BackendOptions {
@@ -59,27 +66,31 @@ impl Display for Date {
 pub fn backend(
     extensions: &mut Extensions,
     options: BackendOptions,
-    _path: PathBuf,
+    config_path: PathBuf,
 ) -> extensions::RetSyncFut<'_, Result<(), String>> {
     Box::pin(async move {
         // `TODO`: fix auth
         let user = "icelk";
 
+        let storage_path = (config_path.join(options.storage_path))
+            .to_string_lossy()
+            .to_compact_string();
+
         extensions.add_prepare_single(
             format!("{}items", options.path),
-            prepare!(req, host, _path, _, {
+            prepare!(req, host, _path, _, move |storage_path: CompactString| {
+                let Ok(date) = req.uri().query().unwrap_or("").parse::<Date>() else {
+                    return default_error_response(
+                        StatusCode::BAD_REQUEST,
+                        host,
+                        Some("date invalid in query parameter"),
+                    )
+                    .await;
+                };
+
                 match *req.method() {
                     Method::GET => {
-                        let Ok(date) = req.uri().query().unwrap_or("").parse::<Date>() else {
-                            return default_error_response(
-                                StatusCode::BAD_REQUEST,
-                                host,
-                                Some("date invalid in query parameter"),
-                            )
-                            .await;
-                        };
-
-                        let data = match ItemsFile::read(user, date, host).await {
+                        let data = match ItemsFile::read(storage_path, user, date, host).await {
                             Err(err) => {
                                 return default_error_response(
                                     StatusCode::INTERNAL_SERVER_ERROR,
@@ -92,23 +103,42 @@ pub fn backend(
                         };
                         FatResponse::no_cache(Response::new(data))
                     }
-                    Method::PATCH => {
-                        let Ok(date) = req.uri().query().unwrap_or("").parse::<Date>() else {
+                    Method::POST => {
+                        let Ok(body) = req.body_mut().read_to_bytes(512).await else {
                             return default_error_response(
                                 StatusCode::BAD_REQUEST,
                                 host,
-                                Some("date invalid in query parameter"),
+                                Some("failed to read body"),
+                            )
+                            .await;
+                        };
+                        let Some([category, amount, comment]) = str::from_utf8(&body)
+                            .ok()
+                            .and_then(|s| splitn::<3>(s, '\n'))
+                        else {
+                            return default_error_response(
+                                StatusCode::BAD_REQUEST,
+                                host,
+                                Some("expected 3 lines"),
                             )
                             .await;
                         };
 
-                        let Ok(body) = req.body_mut().read_to_bytes(512).await else {
-                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
-                                .await;
-                        };
-                        let (id, value) = 
+                        if amount.parse::<f64>().is_err()
+                            || category.contains(['\n', ' '])
+                            || comment.contains('\n')
+                        {
+                            return default_error_response(
+                                StatusCode::BAD_REQUEST,
+                                host,
+                                Some("invalid format for value | category | comment"),
+                            )
+                            .await;
+                        }
+                        // see above
+                        let value = amount.parse().unwrap();
 
-                        let data = match ItemsFile::read(user, date, host).await {
+                        let data = match ItemsFile::read(storage_path, user, date, host).await {
                             Err(err) => {
                                 return default_error_response(
                                     StatusCode::INTERNAL_SERVER_ERROR,
@@ -120,7 +150,7 @@ pub fn backend(
                             Ok(Some(v)) => v,
                             Ok(None) => {
                                 let walkdir =
-                                    walkdir::WalkDir::new(format!("{DATA_BASE_PATH}/{user}"));
+                                    walkdir::WalkDir::new(format!("{storage_path}/{user}"));
                                 let files: Vec<_> = walkdir
                                     .sort_by_file_name()
                                     .min_depth(1)
@@ -148,17 +178,17 @@ pub fn backend(
                                             )
                                             .await;
                                         };
-                                        match ItemsFile::read(user, date, host).await {
-                                            Ok(Some(v)) => v,
+                                        match ItemsFile::read_parse(storage_path, user, date, host)
+                                            .await
+                                        {
+                                            Ok(Some(v)) => {
+                                                // change with new data version
+                                                let v = v.into_latest_inner();
+                                                let v = v.next_month();
+                                                ItemsFile::V1(v).into_bytes()
+                                            }
                                             _ => ItemsFile::DEFAULT_BYTES,
                                         }
-                                        // transform it for a new month:
-                                        // repeating stays
-                                        // _empty_for_<n> incrementing & set for all non-repeating
-                                        // remove duplicates for `_empty_for_`. If duplicate add
-                                        // `0 _empty_for_0,... <id>`
-                                        // e.g. HashMap<id, (empty_for, flags_in_common)>, when duplicate set value to
-                                        // 0. Include all flags that are common to all entries.
                                     }
                                 } else {
                                     // no precedent
@@ -166,12 +196,157 @@ pub fn backend(
                                 };
                                 precedent
                             }
-                            // just add line
                         };
-                        FatResponse::no_cache(Response::new(data))
+
+                        let Ok(mut file) =
+                            create_file(ItemsFile::save_path(storage_path, user, date)).await
+                        else {
+                            return default_error_response(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                host,
+                                Some("failed to write to fs"),
+                            )
+                            .await;
+                        };
+                        let _ = file.write_all(&data).await;
+                        let item = ItemV1::new(value, category, comment);
+                        let new_item = format_compact!("{item}\n");
+                        let _ = file.write_all(new_item.as_bytes()).await;
+                        let _ = file.flush().await;
+
+                        FatResponse::no_cache(Response::new(Bytes::new()))
+                    }
+                    Method::PATCH => {
+                        let Ok(body) = req.body_mut().read_to_bytes(512).await else {
+                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                .await;
+                        };
+                        let Some([id, value, flags, category, comment]) = str::from_utf8(&body)
+                            .ok()
+                            .and_then(|s| splitn::<5>(s, '\n'))
+                        else {
+                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                .await;
+                        };
+
+                        let Ok(value) = value.parse() else {
+                            return default_error_response(
+                                StatusCode::BAD_REQUEST,
+                                host,
+                                Some("value not a number"),
+                            )
+                            .await;
+                        };
+                        if category.contains(' ') || flags.contains(' ') {
+                            return default_error_response(
+                                StatusCode::BAD_REQUEST,
+                                host,
+                                Some("category or flags contains a space"),
+                            )
+                            .await;
+                        }
+
+                        println!("Start read");
+                        let file = match ItemsFile::read_parse(storage_path, user, date, host).await
+                        {
+                            Ok(Some(file)) => file,
+                            Err(err) => {
+                                let s = format_compact!("parsing failed: {err}");
+                                return default_error_response(
+                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    host,
+                                    Some(&s),
+                                )
+                                .await;
+                            }
+                            Ok(None) => {
+                                return default_error_response(
+                                    StatusCode::NOT_FOUND,
+                                    host,
+                                    Some("month not found"),
+                                )
+                                .await
+                            }
+                        };
+
+                        let mut file = file.into_latest_inner();
+                        let Some(item) = file.items.get_mut(&id.to_compact_string()) else {
+                            return default_error_response(
+                                StatusCode::NOT_FOUND,
+                                host,
+                                Some("item not found"),
+                            )
+                            .await;
+                        };
+                        let new_flags = item
+                            .flags
+                            .iter()
+                            .filter(|flag| flag.starts_with('_'))
+                            .map(|s| s.as_str())
+                            .chain(flags.split(',').filter(|flag| !flag.starts_with('_')))
+                            .map(|s| CompactString::new(s))
+                            .collect();
+                        item.flags = new_flags;
+                        item.value = value;
+                        item.category = category.into();
+                        item.comment = comment.into();
+
+                        let data = ItemsFile::V1(file).into_bytes();
+                        if write_file(ItemsFile::save_path(storage_path, user, date), &data)
+                            .await
+                            .is_err()
+                        {
+                            return default_error_response(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                host,
+                                Some("failed to write to fs"),
+                            )
+                            .await;
+                        }
+
+                        FatResponse::no_cache(Response::default())
                     }
                     Method::DELETE => {
-                        todo!()
+                        let Ok(Some(data)) = ItemsFile::read(storage_path, user, date, host).await
+                        else {
+                            return FatResponse::no_cache(Response::default());
+                        };
+
+                        let Ok(body) = req.body_mut().read_to_bytes(128).await else {
+                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                .await;
+                        };
+                        let Ok(body) = str::from_utf8(&body) else {
+                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                .await;
+                        };
+                        let needle = format_compact!("\n{body}");
+                        let Some(start) = memchr::memmem::find(&data, needle.as_bytes()) else {
+                            return FatResponse::no_cache(Response::default());
+                        };
+                        let end = memchr::memchr(b'\n', &data[start + 1..])
+                            .map_or(data.len(), |end| end + start + 1);
+
+                        // start is the index of the previous line's \n
+                        // end is the index of the relevant line's \n
+                        // therefore we can just remove everything between and be gucci
+                        let mut new = Vec::with_capacity(data.len() + (end - start));
+                        new.extend_from_slice(&data[..start]);
+                        new.extend_from_slice(&data[end..]);
+
+                        if tokio::fs::write(ItemsFile::save_path(storage_path, user, date), &new)
+                            .await
+                            .is_err()
+                        {
+                            return default_error_response(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                host,
+                                None,
+                            )
+                            .await;
+                        }
+
+                        return FatResponse::no_cache(Response::default());
                     }
                     _ => {
                         return default_error_response(StatusCode::METHOD_NOT_ALLOWED, host, None)
@@ -185,12 +360,14 @@ pub fn backend(
 }
 
 // GET /items?date : all items, as stored in the <data>/<userid>/items/<year>-<month>.txt
-// PATCH /items/value?date : add new item. read file, add / edit line, write. BODY: `<id>\n<value>`
+// POST /items?date : add new item. read file, add / edit line, write.
+//      BODY: `<category>\n<value>\n<comment>`
 //      IF file is empty, then search for the previous one (tokio::fs::read_dir, manually track
 //      biggest under a threshold), open and copy items with `repeat` set. copy others and set to
 //      0. Add flag _empty_for_<n> for how many times it's been empty. If for more than 3 months, don't
 //      include. When value set, remove flag. If duplicate, remove oldest
-// PATCH /items/flags?date : set item flags. item must exist. read file, edit line, write. BODY: `<id>\n<flags>`
+// PATCH /items?date : set item flags & props. item must exist. read file, edit line, write.
+//      BODY: `<id>\n<amount>\n<flags>\n<category>\n<comment>`
 //      (flags ∈ <any>, repeat, mutual, max length of 20) just set flags (but ignore system flags)
 // DELETE /items?date : remove line BODY: `<id | "ALL">`, if "ALL", remove whole month.
 //
@@ -205,9 +382,10 @@ pub fn backend(
 // File structure:
 // ```
 // <version integer>
-// <shared emails...>
+// <shared email 1>
+// <shared email 2...>
 //
-// <value> <comma separated flags> <id>
+// <internal id> <value> <comma separated flags> <category> <comment>
 // ```
 //
 // FRONTENT & backend: trim IDs, and disallow \n, and only allow ascii alphanumeric for flags
@@ -234,8 +412,13 @@ impl ItemsFile {
         }
     }
     /// The returned bytes is guaranteed to be UTF-8
-    async fn read(user: &str, date: Date, host: &Host) -> Result<Option<Bytes>, CompactString> {
-        let path = format!("{DATA_BASE_PATH}/{user}/{date}.txt");
+    async fn read(
+        storage_path: &str,
+        user: &str,
+        date: Date,
+        host: &Host,
+    ) -> Result<Option<Bytes>, CompactString> {
+        let path = format!("{storage_path}/{user}/{date}.txt");
         let Some(bytes) = read_file(path, host.file_cache.as_ref()).await else {
             return Ok(None);
         };
@@ -243,16 +426,51 @@ impl ItemsFile {
             .map_err(|_| CompactString::from("invalid file: not UTF-8"))?;
         Ok(Some(bytes))
     }
+    fn save_path(storage_path: &str, user: &str, date: Date) -> CompactString {
+        format_compact!("{storage_path}/{user}/{date}.txt")
+    }
     async fn read_parse(
+        storage_path: &str,
         user: &str,
         date: Date,
         host: &Host,
     ) -> Result<Option<Self>, CompactString> {
-        let Some(read) = Self::read(user, date, host).await? else {
+        let Some(read) = Self::read(storage_path, user, date, host).await? else {
             return Ok(None);
         };
+        println!("Done reading");
         let s = core::str::from_utf8(&read).unwrap();
+        println!("{s}");
         Ok(Some(s.parse()?))
+    }
+    fn into_bytes(self) -> Bytes {
+        let latest = self.into_latest();
+        latest.to_bytes()
+    }
+    /// # Panics
+    ///
+    /// Panics when we're not the latest version of this struct
+    fn to_bytes(&self) -> Bytes {
+        // change with new data version
+        #[allow(unreachable_patterns)]
+        match self {
+            Self::V1(v) => {
+                let mut b = BytesMut::new();
+                writeln!(b, "1").unwrap();
+                for shared_email in &v.shared_emails {
+                    writeln!(b, "{shared_email}").unwrap();
+                }
+                writeln!(b).unwrap();
+                for item in v.items.values() {
+                    writeln!(b, "{item}").unwrap();
+                }
+                if b.last().copied() == Some(b'\n') {
+                    b.truncate(b.len() - 1);
+                }
+                b.freeze()
+            }
+            _ => panic!("to_bytes called with a not-latest version of itself"),
+        }
     }
 }
 impl FromStr for ItemsFile {
@@ -268,65 +486,191 @@ impl FromStr for ItemsFile {
         Ok(v)
     }
 }
+#[derive(Clone)]
 struct ItemV1 {
+    /// HEX 32-bit number
+    id: CompactString,
     /// Must be finite and positive
     value: f64,
     /// Only ascii alphanumerics are allowed
     flags: Vec<CompactString>,
     /// Must not contain `\n` and the components not contain `\0`
-    id: CompactString,
+    category: CompactString,
+    /// user's note about what this item is
+    comment: CompactString,
+}
+impl ItemV1 {
+    fn new(
+        value: f64,
+        category: impl Into<CompactString>,
+        comment: impl Into<CompactString>,
+    ) -> Self {
+        Self {
+            id: new_id(),
+            value,
+            flags: Vec::new(),
+            category: category.into(),
+            comment: comment.into(),
+        }
+    }
 }
 impl FromStr for ItemV1 {
     type Err = CompactString;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut components = s.splitn(3, " ");
-        let value = components
-            .next()
-            .ok_or_else(|| CompactString::from("expected number value"))?;
-        let flags = components
-            .next()
-            .ok_or_else(|| CompactString::from("expected flags"))?;
-        let id = components
-            .next()
-            .ok_or_else(|| CompactString::from("expected id"))?;
+        let [id, value, flags, category, comment] =
+            splitn(s, ' ').ok_or_else(|| CompactString::new("not 5 space separated components"))?;
         let value = f64::from_str(value).map_err(|_| CompactString::from("value not number"))?;
         if !value.is_finite() || value.is_sign_negative() {
             return Err(CompactString::from("value negative or nonfinite"));
         }
         let flags = flags.split(',').map(CompactString::from).collect();
         Ok(Self {
+            id: id.into(),
             value,
             flags,
-            id: id.into(),
+            category: category.into(),
+            comment: comment.into(),
         })
+    }
+}
+impl Display for ItemV1 {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        // not optimal to use `join`: it allocates, but idgaf
+        write!(
+            f,
+            "{} {} {} {} {}",
+            self.id,
+            self.value,
+            self.flags.join(","),
+            self.category,
+            self.comment
+        )
     }
 }
 #[derive(Default)]
 struct ItemsFileV1 {
-    items: Vec<ItemV1>,
+    items: HashMap<CompactString, ItemV1>,
     shared_emails: Vec<CompactString>,
+}
+impl ItemsFileV1 {
+    fn next_month(&self) -> Self {
+        let repeat_str = CompactString::const_new("repeat");
+
+        let mut new_items = HashMap::new();
+        let mut non_repeating_categories: HashMap<&str, (u16, Vec<&str>)> = HashMap::new();
+
+        for item in self.items.values() {
+            if item.flags.contains(&repeat_str) {
+                new_items.insert(item.id.clone(), item.clone());
+            } else {
+                let empty_for = item
+                    .flags
+                    .iter()
+                    .map(|s| parse_empty_for_flag(s.as_str()))
+                    .find(Option::is_some)
+                    .flatten()
+                    .unwrap_or(0);
+                if let Some((prev, flags)) =
+                    non_repeating_categories.get_mut(item.category.as_str())
+                {
+                    if empty_for < *prev {
+                        *prev = empty_for
+                    }
+                    // remove flags which don't exist in `item.flags`
+                    flags.retain(|flag| item.flags.iter().any(|f1| f1 == flag));
+                } else {
+                    non_repeating_categories.insert(
+                        item.category.as_str(),
+                        (
+                            empty_for,
+                            item.flags
+                                .iter()
+                                .map(|s| s.as_str())
+                                .filter(|s| parse_empty_for_flag(s).is_none())
+                                .collect(),
+                        ),
+                    );
+                }
+            }
+        }
+        for (category, (empty_for, flags)) in non_repeating_categories {
+            let id = new_id();
+            new_items.insert(
+                id.clone(),
+                ItemV1 {
+                    id,
+                    value: 0.,
+                    flags: flags
+                        .into_iter()
+                        .map(|s| CompactString::new(s))
+                        .chain(once(format_compact!("_empty_for_{empty_for}")))
+                        .collect(),
+                    category: CompactString::new(category),
+                    comment: CompactString::new(""),
+                },
+            );
+        }
+        ItemsFileV1 {
+            items: new_items,
+            shared_emails: self.shared_emails.clone(),
+        }
+    }
 }
 impl FromStr for ItemsFileV1 {
     type Err = CompactString;
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let lines = s.split('\n');
-        let mut items = Vec::new();
+        let mut items = HashMap::new();
         let mut shared_emails = Vec::new();
         let mut emails_done = false;
         for line in lines {
             if line.is_empty() {
                 emails_done = true;
+                continue;
             }
             if emails_done {
                 let item = ItemV1::from_str(line)?;
-                items.push(item);
+                items.insert(item.id.clone(), item);
             } else {
-                shared_emails.push(line.to_compact_string())
+                shared_emails.push(line.to_compact_string());
             }
         }
-        return Ok(Self {
+        Ok(Self {
             items,
             shared_emails,
-        });
+        })
     }
+}
+
+fn parse_empty_for_flag(flag: &str) -> Option<u16> {
+    flag.strip_prefix("_empty_for_")?.parse().ok()
+}
+fn splitn<const N: usize>(s: &str, sep: char) -> Option<[&str; N]> {
+    let mut arr = [""; N];
+    let mut iter = s.split(sep);
+    for s in &mut arr {
+        let next = iter.next()?;
+        println!("next {next}");
+        *s = next;
+    }
+    if iter.next().is_some() {
+        println!("too many");
+        return None;
+    }
+    Some(arr)
+}
+fn new_id() -> CompactString {
+    format_compact!("{:X}", rand::random::<u32>())
+}
+
+async fn create_file(path: impl AsRef<Path>) -> Result<tokio::fs::File, io::Error> {
+    let path: &Path = path.as_ref();
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    tokio::fs::File::create(path).await
+}
+async fn write_file(path: impl AsRef<Path>, contents: &[u8]) -> Result<(), io::Error> {
+    let mut file = create_file(path).await?;
+    file.write_all(contents).await
 }
