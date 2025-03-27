@@ -5,10 +5,11 @@
 //! - [x] Search for category (fuzzy)
 //! - [x] ignore with 0 value
 //! - [x] make backend work
-//! - [ ] make query parameter date= and not just ?
-//! - [ ] impl auth on backend
+//! - [x] make query parameter date= and not just ?
+//! - [x] impl auth on backend
 //! - [ ] Add template button for empty month to populate with categories
 //! - [ ] LAUUUUNCH start using it!!
+//! - [ ] Add comment to UI
 //! - [ ] impl account page
 //! - [x] implement server communication
 //! - savings UI
@@ -32,6 +33,7 @@
 use kvarn::prelude::*;
 
 use core::str;
+use std::collections::HashSet;
 use std::fmt::Write;
 use std::iter::once;
 use std::str::FromStr;
@@ -40,6 +42,8 @@ use std::str::FromStr;
 pub struct BackendOptions {
     path: CompactString,
     storage_path: PathBuf,
+    accounts_file: PathBuf,
+    accounts_secret_file: PathBuf,
 }
 
 #[derive(Copy, Clone)]
@@ -63,14 +67,73 @@ impl Display for Date {
     }
 }
 
+/// (BLAKE3 hash, salt)
+type AccountAuth = ([u8; 32], u128);
+type Accounts = HashMap<String, AccountAuth>;
+type AM<T> = Arc<Mutex<T>>;
 pub fn backend(
     extensions: &mut Extensions,
     options: BackendOptions,
     config_path: PathBuf,
 ) -> extensions::RetSyncFut<'_, Result<(), String>> {
     Box::pin(async move {
-        // `TODO`: fix auth
-        let user = "icelk";
+        let accounts_file = config_path.join(options.accounts_file);
+        let accounts: Accounts = tokio::fs::read(&accounts_file)
+            .await
+            .and_then(|bytes| {
+                bincode::decode_from_slice(&bytes, bincode::config::standard())
+                    .map(|(contents, _)| contents)
+                    .map_err(|err| io::Error::other(format!("Failed to parse account file {err}")))
+            })
+            .or_else(|err| {
+                if err.kind() == io::ErrorKind::NotFound {
+                    Ok(HashMap::default())
+                } else {
+                    Err(err)
+                }
+            })
+            .map_err(|err| format!("Failed to read account file {err}"))?;
+        let accounts = Arc::new(Mutex::new(accounts));
+
+        let secret = tokio::fs::read(config_path.join(options.accounts_secret_file))
+            .await
+            .map_err(|err| format!("Failed to read auth secret file: {err}"))?;
+
+        let accounts1 = accounts.clone();
+        let auth_config =
+            kvarn_auth::Builder::new()
+                // the authentication's scope is limited to routes starting with `/demo/`.
+                // .with_cookie_path(options.path.as_str())
+                .with_jwt_cookie_name("budget-jwt")
+                .with_credentials_cookie_name("budget-credentials")
+                .with_auth_page_name(format!("{}auth", options.path))
+                .with_relaxed_httponly()
+                .build::<(), _, _>(
+                    move |user, password, _addr, _req| {
+                        let accounts1 = accounts1.clone();
+                        let user = user.to_compact_string();
+                        let password = password.to_compact_string();
+                        async move {
+                            if accounts1.lock().await.get(user.as_str()).is_some_and(
+                                |(hash, salt)| {
+                                    let salted = format_compact!("{password}{salt:X}");
+                                    blake3::hash(salted.as_bytes())
+                                        == blake3::Hash::from_bytes(*hash)
+                                },
+                            ) {
+                                kvarn_auth::Validation::Authorized(kvarn_auth::AuthData::Text(
+                                    user.to_string(),
+                                ))
+                            } else {
+                                kvarn_auth::Validation::Unauthorized
+                            }
+                        }
+                    },
+                    kvarn_auth::CryptoAlgo::EcdsaP256 { secret },
+                );
+
+        auth_config.mount(extensions);
+        let login_status = auth_config.login_status();
 
         let storage_path = (config_path.join(options.storage_path))
             .to_string_lossy()
@@ -78,285 +141,465 @@ pub fn backend(
 
         extensions.add_prepare_single(
             format!("{}items", options.path),
-            prepare!(req, host, _path, _, move |storage_path: CompactString| {
-                let Ok(date) = req.uri().query().unwrap_or("").parse::<Date>() else {
-                    return default_error_response(
-                        StatusCode::BAD_REQUEST,
-                        host,
-                        Some("date invalid in query parameter"),
-                    )
-                    .await;
-                };
-
-                match *req.method() {
-                    Method::GET => {
-                        let data = match ItemsFile::read(storage_path, user, date, host).await {
-                            Err(err) => {
-                                return default_error_response(
-                                    StatusCode::INTERNAL_SERVER_ERROR,
-                                    host,
-                                    Some(&err),
-                                )
-                                .await
-                            }
-                            Ok(v) => v.unwrap_or(ItemsFile::DEFAULT_BYTES),
-                        };
-                        FatResponse::no_cache(Response::new(data))
-                    }
-                    Method::POST => {
-                        let Ok(body) = req.body_mut().read_to_bytes(512).await else {
-                            return default_error_response(
-                                StatusCode::BAD_REQUEST,
-                                host,
-                                Some("failed to read body"),
-                            )
-                            .await;
-                        };
-                        let Some([category, amount, comment]) = str::from_utf8(&body)
-                            .ok()
-                            .and_then(|s| splitn::<3>(s, '\n'))
-                        else {
-                            return default_error_response(
-                                StatusCode::BAD_REQUEST,
-                                host,
-                                Some("expected 3 lines"),
-                            )
-                            .await;
-                        };
-
-                        if amount.parse::<f64>().is_err()
-                            || category.contains(['\n', ' '])
-                            || comment.contains('\n')
+            prepare!(
+                req,
+                host,
+                _path,
+                addr,
+                move |storage_path: CompactString,
+                      login_status: kvarn_auth::LoginStatusClosure<()>| {
+                    let user =
+                        if let kvarn_auth::Validation::Authorized(kvarn_auth::AuthData::Text(ad)) =
+                            login_status(req, addr)
                         {
-                            return default_error_response(
-                                StatusCode::BAD_REQUEST,
-                                host,
-                                Some("invalid format for value | category | comment"),
-                            )
-                            .await;
-                        }
-                        // see above
-                        let value = amount.parse().unwrap();
+                            ad
+                        } else {
+                            return default_error_response(StatusCode::UNAUTHORIZED, host, None)
+                                .await;
+                        };
 
-                        let data = match ItemsFile::read(storage_path, user, date, host).await {
-                            Err(err) => {
+                    let Some(date) = parse::query(req.uri().query().unwrap_or(""))
+                        .get("date")
+                        .and_then(|date| date.value().parse::<Date>().ok())
+                    else {
+                        return default_error_response(
+                            StatusCode::BAD_REQUEST,
+                            host,
+                            Some("date invalid in query parameter"),
+                        )
+                        .await;
+                    };
+
+                    match *req.method() {
+                        Method::GET => {
+                            let data = match ItemsFile::read(storage_path, &user, date, host).await
+                            {
+                                Err(err) => {
+                                    return default_error_response(
+                                        StatusCode::INTERNAL_SERVER_ERROR,
+                                        host,
+                                        Some(&err),
+                                    )
+                                    .await
+                                }
+                                Ok(v) => v.unwrap_or(ItemsFile::DEFAULT_BYTES),
+                            };
+                            FatResponse::no_cache(Response::new(data))
+                        }
+                        Method::POST => {
+                            let Ok(body) = req.body_mut().read_to_bytes(512).await else {
                                 return default_error_response(
-                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    StatusCode::BAD_REQUEST,
                                     host,
-                                    Some(&err),
+                                    Some("failed to read body"),
                                 )
-                                .await
+                                .await;
+                            };
+                            let Some([category, amount, comment]) = str::from_utf8(&body)
+                                .ok()
+                                .and_then(|s| splitn::<3>(s, '\n'))
+                            else {
+                                return default_error_response(
+                                    StatusCode::BAD_REQUEST,
+                                    host,
+                                    Some("expected 3 lines"),
+                                )
+                                .await;
+                            };
+
+                            if amount.parse::<f64>().is_err()
+                                || category.contains(['\n', ' '])
+                                || comment.contains('\n')
+                            {
+                                return default_error_response(
+                                    StatusCode::BAD_REQUEST,
+                                    host,
+                                    Some("invalid format for value | category | comment"),
+                                )
+                                .await;
                             }
-                            Ok(Some(v)) => v,
-                            Ok(None) => {
-                                let walkdir =
-                                    walkdir::WalkDir::new(format!("{storage_path}/{user}"));
-                                let files: Vec<_> = walkdir
-                                    .sort_by_file_name()
-                                    .min_depth(1)
-                                    .into_iter()
-                                    .filter_map(|entry| Some(entry.ok()?.into_path()))
-                                    .collect();
-                                let needle = PathBuf::from(format!("{date}.txt"));
-                                let precedent = if let Some(idx) =
-                                    files.binary_search(&needle).err()
-                                {
-                                    // idx is where it should be inserted (a.k.a. where the next
-                                    // after is right now), so we're interested in idx - 1
-                                    // read old file & copy recurring & decrement
-                                    if idx == 0 {
-                                        // no precedent
-                                        ItemsFile::DEFAULT_BYTES
-                                    } else {
-                                        let date =
-                                            files[idx - 1].file_stem().unwrap().to_str().unwrap();
-                                        let Ok(date) = date.parse() else {
-                                            return default_error_response(
-                                                StatusCode::INTERNAL_SERVER_ERROR,
+                            // see above
+                            let value = amount.parse().unwrap();
+
+                            let data = match ItemsFile::read_parse(storage_path, &user, date, host)
+                                .await
+                            {
+                                Err(err) => {
+                                    return default_error_response(
+                                        StatusCode::INTERNAL_SERVER_ERROR,
+                                        host,
+                                        Some(&err),
+                                    )
+                                    .await
+                                }
+                                Ok(Some(v)) => v,
+                                Ok(None) => {
+                                    let walkdir =
+                                        walkdir::WalkDir::new(format!("{storage_path}/{user}"));
+                                    let files: Vec<_> = walkdir
+                                        .sort_by_file_name()
+                                        .min_depth(1)
+                                        .into_iter()
+                                        .filter_map(|entry| Some(entry.ok()?.into_path()))
+                                        .collect();
+                                    let needle = PathBuf::from(format!("{date}.txt"));
+                                    let precedent = if let Some(idx) =
+                                        files.binary_search(&needle).err()
+                                    {
+                                        // idx is where it should be inserted (a.k.a. where the next
+                                        // after is right now), so we're interested in idx - 1
+                                        // read old file & copy recurring & decrement
+                                        if idx == 0 {
+                                            // no precedent
+                                            ItemsFile::default()
+                                        } else {
+                                            let date = files[idx - 1]
+                                                .file_stem()
+                                                .unwrap()
+                                                .to_str()
+                                                .unwrap();
+                                            let Ok(date) = date.parse() else {
+                                                return default_error_response(
+                                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                                    host,
+                                                    Some("invalid file names in data directory"),
+                                                )
+                                                .await;
+                                            };
+                                            match ItemsFile::read_parse(
+                                                storage_path,
+                                                &user,
+                                                date,
                                                 host,
-                                                Some("invalid file names in data directory"),
                                             )
-                                            .await;
-                                        };
-                                        match ItemsFile::read_parse(storage_path, user, date, host)
                                             .await
-                                        {
-                                            Ok(Some(v)) => {
-                                                // change with new data version
-                                                let v = v.into_latest_inner();
-                                                let v = v.next_month();
-                                                ItemsFile::V1(v).into_bytes()
+                                            {
+                                                Ok(Some(v)) => {
+                                                    // change with new data version
+                                                    let v = v.into_latest_inner();
+                                                    let v = v.next_month();
+                                                    ItemsFile::V1(v)
+                                                }
+                                                _ => ItemsFile::default(),
                                             }
-                                            _ => ItemsFile::DEFAULT_BYTES,
                                         }
-                                    }
-                                } else {
-                                    // no precedent
-                                    ItemsFile::DEFAULT_BYTES
-                                };
-                                precedent
-                            }
-                        };
+                                    } else {
+                                        // no precedent
+                                        ItemsFile::default()
+                                    };
+                                    precedent
+                                }
+                            };
 
-                        let Ok(mut file) =
-                            create_file(ItemsFile::save_path(storage_path, user, date)).await
-                        else {
-                            return default_error_response(
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                host,
-                                Some("failed to write to fs"),
-                            )
-                            .await;
-                        };
-                        let _ = file.write_all(&data).await;
-                        let item = ItemV1::new(value, category, comment);
-                        let new_item = format_compact!("{item}\n");
-                        let _ = file.write_all(new_item.as_bytes()).await;
-                        let _ = file.flush().await;
-
-                        FatResponse::no_cache(Response::new(Bytes::new()))
-                    }
-                    Method::PATCH => {
-                        let Ok(body) = req.body_mut().read_to_bytes(512).await else {
-                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
-                                .await;
-                        };
-                        let Some([id, value, flags, category, comment]) = str::from_utf8(&body)
-                            .ok()
-                            .and_then(|s| splitn::<5>(s, '\n'))
-                        else {
-                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
-                                .await;
-                        };
-
-                        let Ok(value) = value.parse() else {
-                            return default_error_response(
-                                StatusCode::BAD_REQUEST,
-                                host,
-                                Some("value not a number"),
-                            )
-                            .await;
-                        };
-                        if category.contains(' ') || flags.contains(' ') {
-                            return default_error_response(
-                                StatusCode::BAD_REQUEST,
-                                host,
-                                Some("category or flags contains a space"),
-                            )
-                            .await;
-                        }
-
-                        println!("Start read");
-                        let file = match ItemsFile::read_parse(storage_path, user, date, host).await
-                        {
-                            Ok(Some(file)) => file,
-                            Err(err) => {
-                                let s = format_compact!("parsing failed: {err}");
+                            let Ok(mut file) =
+                                create_file(ItemsFile::save_path(storage_path, &user, date)).await
+                            else {
                                 return default_error_response(
                                     StatusCode::INTERNAL_SERVER_ERROR,
                                     host,
-                                    Some(&s),
+                                    Some("failed to write to fs"),
+                                )
+                                .await;
+                            };
+                            let mut latest = data.into_latest_inner();
+                            latest.add_item(ItemV1::new(value, category, comment));
+                            let data = ItemsFile::V1(latest).into_bytes();
+                            let _ = file.write_all(&data).await;
+                            let _ = file.flush().await;
+
+                            FatResponse::no_cache(Response::new(Bytes::new()))
+                        }
+                        Method::PATCH => {
+                            let Ok(body) = req.body_mut().read_to_bytes(512).await else {
+                                return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                    .await;
+                            };
+                            let Some([id, value, flags, category, comment]) = str::from_utf8(&body)
+                                .ok()
+                                .and_then(|s| splitn::<5>(s, '\n'))
+                            else {
+                                return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                    .await;
+                            };
+
+                            let Ok(value) = value.parse() else {
+                                return default_error_response(
+                                    StatusCode::BAD_REQUEST,
+                                    host,
+                                    Some("value not a number"),
+                                )
+                                .await;
+                            };
+                            if category.contains(' ') || flags.contains(' ') {
+                                return default_error_response(
+                                    StatusCode::BAD_REQUEST,
+                                    host,
+                                    Some("category or flags contains a space"),
                                 )
                                 .await;
                             }
-                            Ok(None) => {
+
+                            let file = match ItemsFile::read_parse(storage_path, &user, date, host)
+                                .await
+                            {
+                                Ok(Some(file)) => file,
+                                Err(err) => {
+                                    let s = format_compact!("parsing failed: {err}");
+                                    return default_error_response(
+                                        StatusCode::INTERNAL_SERVER_ERROR,
+                                        host,
+                                        Some(&s),
+                                    )
+                                    .await;
+                                }
+                                Ok(None) => {
+                                    return default_error_response(
+                                        StatusCode::NOT_FOUND,
+                                        host,
+                                        Some("month not found"),
+                                    )
+                                    .await
+                                }
+                            };
+
+                            let mut file = file.into_latest_inner();
+                            let Some(item) = file.items.get_mut(&id.to_compact_string()) else {
                                 return default_error_response(
                                     StatusCode::NOT_FOUND,
                                     host,
-                                    Some("month not found"),
+                                    Some("item not found"),
                                 )
+                                .await;
+                            };
+                            let new_flags = item
+                                .flags
+                                .iter()
+                                .filter(|flag| flag.starts_with('_'))
+                                .map(|s| s.as_str())
+                                .chain(flags.split(',').filter(|flag| !flag.starts_with('_')))
+                                .map(|s| CompactString::new(s))
+                                .collect();
+                            item.flags = new_flags;
+                            item.value = value;
+                            item.category = category.into();
+                            item.comment = comment.into();
+
+                            let data = ItemsFile::V1(file).into_bytes();
+                            if write_file(ItemsFile::save_path(storage_path, &user, date), &data)
                                 .await
+                                .is_err()
+                            {
+                                return default_error_response(
+                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    host,
+                                    Some("failed to write to fs"),
+                                )
+                                .await;
                             }
-                        };
 
-                        let mut file = file.into_latest_inner();
-                        let Some(item) = file.items.get_mut(&id.to_compact_string()) else {
-                            return default_error_response(
-                                StatusCode::NOT_FOUND,
-                                host,
-                                Some("item not found"),
-                            )
-                            .await;
-                        };
-                        let new_flags = item
-                            .flags
-                            .iter()
-                            .filter(|flag| flag.starts_with('_'))
-                            .map(|s| s.as_str())
-                            .chain(flags.split(',').filter(|flag| !flag.starts_with('_')))
-                            .map(|s| CompactString::new(s))
-                            .collect();
-                        item.flags = new_flags;
-                        item.value = value;
-                        item.category = category.into();
-                        item.comment = comment.into();
-
-                        let data = ItemsFile::V1(file).into_bytes();
-                        if write_file(ItemsFile::save_path(storage_path, user, date), &data)
-                            .await
-                            .is_err()
-                        {
-                            return default_error_response(
-                                StatusCode::INTERNAL_SERVER_ERROR,
-                                host,
-                                Some("failed to write to fs"),
-                            )
-                            .await;
+                            FatResponse::no_cache(Response::default())
                         }
-
-                        FatResponse::no_cache(Response::default())
-                    }
-                    Method::DELETE => {
-                        let Ok(Some(data)) = ItemsFile::read(storage_path, user, date, host).await
-                        else {
-                            return FatResponse::no_cache(Response::default());
-                        };
-
-                        let Ok(body) = req.body_mut().read_to_bytes(128).await else {
-                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                        Method::DELETE => {
+                            let Ok(Some(data)) =
+                                ItemsFile::read_parse(storage_path, &user, date, host).await
+                            else {
+                                return default_error_response(
+                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    host,
+                                    None,
+                                )
                                 .await;
-                        };
-                        let Ok(body) = str::from_utf8(&body) else {
-                            return default_error_response(StatusCode::BAD_REQUEST, host, None)
-                                .await;
-                        };
-                        let needle = format_compact!("\n{body}");
-                        let Some(start) = memchr::memmem::find(&data, needle.as_bytes()) else {
-                            return FatResponse::no_cache(Response::default());
-                        };
-                        let end = memchr::memchr(b'\n', &data[start + 1..])
-                            .map_or(data.len(), |end| end + start + 1);
+                            };
 
-                        // start is the index of the previous line's \n
-                        // end is the index of the relevant line's \n
-                        // therefore we can just remove everything between and be gucci
-                        let mut new = Vec::with_capacity(data.len() + (end - start));
-                        new.extend_from_slice(&data[..start]);
-                        new.extend_from_slice(&data[end..]);
+                            let Ok(body) = req.body_mut().read_to_bytes(128).await else {
+                                return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                    .await;
+                            };
+                            let Ok(body) = str::from_utf8(&body) else {
+                                return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                    .await;
+                            };
+                            let mut latest = data.into_latest_inner();
+                            latest.items.remove(body);
+                            let data = ItemsFile::V1(latest).into_bytes();
 
-                        if tokio::fs::write(ItemsFile::save_path(storage_path, user, date), &new)
+                            if tokio::fs::write(
+                                ItemsFile::save_path(storage_path, &user, date),
+                                &data,
+                            )
                             .await
                             .is_err()
-                        {
+                            {
+                                return default_error_response(
+                                    StatusCode::INTERNAL_SERVER_ERROR,
+                                    host,
+                                    None,
+                                )
+                                .await;
+                            }
+
+                            return FatResponse::no_cache(Response::default());
+                        }
+                        _ => {
                             return default_error_response(
-                                StatusCode::INTERNAL_SERVER_ERROR,
+                                StatusCode::METHOD_NOT_ALLOWED,
                                 host,
                                 None,
                             )
-                            .await;
-                        }
-
-                        return FatResponse::no_cache(Response::default());
-                    }
-                    _ => {
-                        return default_error_response(StatusCode::METHOD_NOT_ALLOWED, host, None)
                             .await
+                        }
                     }
                 }
-            }),
+            ),
+        );
+        let email_throttle = Arc::new(Mutex::new(HashSet::new()));
+        let tokens = Arc::new(Mutex::new(HashMap::new()));
+        let account_api_path = format!("{}account", options.path);
+        extensions.add_prepare_single(
+            account_api_path.clone(),
+            prepare!(
+                req,
+                host,
+                _,
+                _long_name_to_fix_formatting,
+                move |accounts: AM<Accounts>,
+                      email_throttle: AM<HashSet<CompactString>>,
+                      tokens: AM<HashMap<u128, tokio::sync::mpsc::Sender<()>>>,
+                      account_api_path: String,
+                      accounts_file: PathBuf| {
+                    match *req.method() {
+                        Method::POST => {
+                            let Ok(body) = req.body_mut().read_to_bytes(512).await else {
+                                return default_error_response(StatusCode::BAD_REQUEST, host, None)
+                                    .await;
+                            };
+                            let Some((email, password)) =
+                                str::from_utf8(&body).ok().and_then(|s| s.split_once('\n'))
+                            else {
+                                return default_error_response(
+                                    StatusCode::BAD_REQUEST,
+                                    host,
+                                    Some("body has to have email and password"),
+                                )
+                                .await;
+                            };
+
+                            // throttle email
+                            if !email_throttle
+                                .lock()
+                                .await
+                                .insert(CompactString::new(email))
+                            {
+                                return default_error_response(
+                                    StatusCode::TOO_MANY_REQUESTS,
+                                    host,
+                                    Some("wait a minute to try again"),
+                                )
+                                .await;
+                            }
+                            let email_throttle = email_throttle.clone();
+                            let email1 = CompactString::new(email);
+                            tokio::spawn(async move {
+                                tokio::time::sleep(Duration::from_secs(60)).await;
+                                email_throttle.lock().await.remove(&email1);
+                            });
+
+                            let token: u128 = rand::random();
+
+                            if !accounts.lock().await.contains_key(email) {
+                                let mut parts = req.uri().clone().into_parts();
+                                parts.path_and_query = Some(
+                                    format_compact!("{account_api_path}?token={token:X}")
+                                        .parse()
+                                        .expect("failed to parse path"),
+                                );
+                                let link = Uri::from_parts(parts)
+                                    .expect("uri failed to be constructed from parts");
+                                info!("Sending email with link to verify mail: {link}");
+                                // send email
+                                let content = format!(
+                                    "<p>You've created an account for Icelk's budget planner. \
+                                    Press <a href=\"{link}\">this link</a> \
+                                    to verify your email.</p> \
+                                    <p>If you have not registred an account, \
+                                    you may ignore this message.</p>
+                                    <p><a href='https://icelk.dev/budget/'>icelk.dev</a></p>",
+                                );
+
+                                if let Err(err) =
+                                    send_mail(email, &content, "Verify your budget planner account")
+                                {
+                                    error!("Failed to send verification email: {err}");
+                                }
+                            }
+
+                            let (tx, mut rx) = tokio::sync::mpsc::channel(1);
+                            let timeout = Duration::from_secs(60 * 15);
+                            tokens.lock().await.insert(token, tx);
+                            let tokens = tokens.clone();
+                            tokio::spawn(async move {
+                                tokio::time::sleep(timeout).await;
+                                tokens.lock().await.remove(&token);
+                            });
+
+                            if tokio::time::timeout(timeout, rx.recv())
+                                .await
+                                .ok()
+                                .flatten()
+                                .is_some()
+                            {
+                                // email verified, create account!
+                                let salt = rand::random();
+                                let salted = format_compact!("{password}{salt:X}");
+                                let mut lock = accounts.lock().await;
+                                lock.insert(
+                                    email.to_string(),
+                                    (*blake3::hash(salted.as_bytes()).as_bytes(), salt),
+                                );
+                                if let Err(err) = save_accounts(&lock, accounts_file).await {
+                                    error!("Failed to save accounts: {err}")
+                                }
+                            }
+
+                            FatResponse::no_cache(Response::default())
+                        }
+                        Method::GET => {
+                            let Some(token) = parse::query(req.uri().query().unwrap_or(""))
+                                .get("token")
+                                .and_then(|token| u128::from_str_radix(token.value(), 16).ok())
+                            else {
+                                return default_error_response(
+                                    StatusCode::BAD_REQUEST,
+                                    host,
+                                    Some("expected token query param"),
+                                )
+                                .await;
+                            };
+                            {
+                                let mut lock = tokens.lock().await;
+                                if let Some(tx) = lock.remove(&token) {
+                                    let _ = tx.send(()).await;
+                                }
+                            }
+                            const BODY: &[u8] = b"Verification successful. \
+                                                Please return to your previous tab.";
+                            FatResponse::no_cache(Response::new(Bytes::from_static(BODY)))
+                        }
+                        _ => {
+                            default_error_response(StatusCode::METHOD_NOT_ALLOWED, host, None).await
+                        }
+                    }
+                }
+            ),
         );
         Ok(())
     })
+}
+
+async fn save_accounts(accounts: &Accounts, accounts_path: &Path) -> io::Result<()> {
+    let encoded = bincode::encode_to_vec(accounts, bincode::config::standard())
+        .expect("failed to serialize accounts");
+    tokio::fs::write(accounts_path, &encoded).await
 }
 
 // GET /items?date : all items, as stored in the <data>/<userid>/items/<year>-<month>.txt
@@ -438,9 +681,7 @@ impl ItemsFile {
         let Some(read) = Self::read(storage_path, user, date, host).await? else {
             return Ok(None);
         };
-        println!("Done reading");
         let s = core::str::from_utf8(&read).unwrap();
-        println!("{s}");
         Ok(Some(s.parse()?))
     }
     fn into_bytes(self) -> Bytes {
@@ -615,6 +856,9 @@ impl ItemsFileV1 {
             shared_emails: self.shared_emails.clone(),
         }
     }
+    fn add_item(&mut self, item: ItemV1) {
+        self.items.insert(item.id.clone(), item);
+    }
 }
 impl FromStr for ItemsFileV1 {
     type Err = CompactString;
@@ -650,11 +894,9 @@ fn splitn<const N: usize>(s: &str, sep: char) -> Option<[&str; N]> {
     let mut iter = s.split(sep);
     for s in &mut arr {
         let next = iter.next()?;
-        println!("next {next}");
         *s = next;
     }
     if iter.next().is_some() {
-        println!("too many");
         return None;
     }
     Some(arr)
@@ -673,4 +915,33 @@ async fn create_file(path: impl AsRef<Path>) -> Result<tokio::fs::File, io::Erro
 async fn write_file(path: impl AsRef<Path>, contents: &[u8]) -> Result<(), io::Error> {
     let mut file = create_file(path).await?;
     file.write_all(contents).await
+}
+
+fn send_mail(to: &str, content: &str, subject: &str) -> Result<(), CompactString> {
+    use lettre::message::header::ContentType;
+    use lettre::message::Message;
+    use lettre::Transport;
+
+    let transport = lettre::transport::smtp::SmtpTransport::unencrypted_localhost();
+
+    let mail = Message::builder()
+        .from("Icelk budget <noreply@icelk.dev>".parse().unwrap())
+        .reply_to(
+            "Icelk budget management <budget@icelk.dev>"
+                .parse()
+                .unwrap(),
+        )
+        .to(to
+            .parse()
+            .map_err(|_| CompactString::from("failed to parse recipient"))?)
+        .subject(subject)
+        .header(ContentType::TEXT_HTML)
+        .body(content.to_string())
+        .unwrap();
+    if let Err(err) = transport.send(&mail) {
+        error!("Failed to send mail about {subject} to {to}: {err}");
+        Err(err.to_compact_string())
+    } else {
+        Ok(())
+    }
 }

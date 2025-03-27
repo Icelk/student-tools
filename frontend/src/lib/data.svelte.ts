@@ -26,7 +26,7 @@ export function updateId(id: string) {
     const [d, from] = (find(data.data!.incomes, id, "income") ??
         find(data.data!.expenses, id, "expense"))!
     console.log(d)
-    backendFetch(`items?${data.data!.date}`, {
+    backendFetch(`items?date=${data.data!.date}`, {
         method: "PATCH",
         body: `${id}\n${d.amount}\n${Array.from(d.flags)
             .filter((flag) => flag.trim().length > 0)
@@ -34,7 +34,7 @@ export function updateId(id: string) {
     })
 }
 export function deleteId(id: string) {
-    backendFetch(`items?${data.data!.date}`, {
+    backendFetch(`items?date=${data.data!.date}`, {
         method: "DELETE",
         body: `${id}`,
     })
@@ -43,7 +43,7 @@ export function postEntry(
     d: { category: string[]; amount: number; comment: string },
     date: string,
 ) {
-    backendFetch(`items?${date}`, {
+    backendFetch(`items?date=${date}`, {
         method: "POST",
         body: `${d.category.join("\0")}\n${d.amount}\n${d.comment}`,
     }).then(async (response) => {
@@ -103,8 +103,10 @@ function setPromise(p: Promise<Response>, date: string) {
         return result
     })()
 }
-export function fetchDate(year: number, month: number) {
-    setPromise(backendFetch(`items?${year}-${month}`), `${year}-${month}`)
+export function fetchData() {
+    const year = footerState.year
+    const month = footerState.month
+    setPromise(backendFetch(`items?date=${year}-${month}`), `${year}-${month}`)
 }
 export function setTestData() {
     data.data = {

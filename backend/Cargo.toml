@@ -1,13 +1,15 @@
 [package]
-name = "backend"
+name = "budget-backend"
 version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+bincode = "2.0.1"
+blake3 = "1.7.0"
 compact_str = { version = "0.9.0", features = ["serde"] }
 kvarn = { version = "0.6.3", path = "../../kvarn" }
 kvarn-auth = { version = "0.2.0", path = "../../kvarn-auth" }
-memchr = "2.7.4"
+lettre = { version = "0.11.15", default-features = false, features = ["smtp-transport", "builder"] }
 moella = { version = "0.2.0", path = "../../moella", default-features = false, features = ["bin"] }
 rand = "0.9.0"
 serde = { version = "1.0.215", features = ["derive"] }

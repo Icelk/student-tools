@@ -1,10 +1,13 @@
 <script>
     import "./style.css";
 
+    	import { Toaster } from 'svelte-french-toast';
+
     import { footerState } from "$lib/footer.svelte";
     import { goto } from "$app/navigation";
     import { page } from "$app/stores";
-    import { fetchDate } from "$lib/data.svelte";
+    import { fetchData } from "$lib/data.svelte";
+    import { BASE_URL } from "$lib/fetch";
 
     const { children } = $props();
 
@@ -33,11 +36,11 @@
     ];
     const currentMonth = date.getMonth();
     const goToEdit = $derived(
-        $page.url.pathname === "/index.html" || location.pathname === "/",
+        $page.url.pathname === `${BASE_URL}index.html` || location.pathname === BASE_URL,
     );
 
     $effect(() => {
-        fetchDate(footerState.year, footerState.month);
+        fetchData();
     });
 </script>
 
@@ -79,7 +82,7 @@
             </select>
         </div>
         <div>
-            <button onclick={() => goto(goToEdit ? "/edit/" : "/")}
+            <button onclick={() => goto(goToEdit ? `${BASE_URL}edit/` : BASE_URL)}
                 >{goToEdit ? "Edit" : "View"}</button
             ><span style="width: 0.5em; display: inline-block;"></span><svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -100,6 +103,8 @@
         </div>
     </div>
 </div>
+
+<Toaster />
 
 <style>
     :global(body) {

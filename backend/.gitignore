@@ -1,3 +1,6 @@
 target
 Cargo.lock
-data
+budget-data
+
+*.secret
+budget-accounts

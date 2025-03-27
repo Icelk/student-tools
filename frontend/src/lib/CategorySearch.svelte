@@ -3,6 +3,7 @@
     import type { Data } from "./convert";
     import Fuse from "fuse.js";
     import { footerState } from "./footer.svelte";
+    import toast from "svelte-french-toast";
 
     type Item = { name: string; category: string[]; id: string };
     type ItemExt = Item & { onlySubcategory?: boolean };
@@ -37,11 +38,10 @@
         },
     ]);
 
-    $inspect(categorySearchItems)
-
     const fuse = $derived(new Fuse(categorySearchItems, { keys: ["name"] }));
 
     let input: HTMLInputElement;
+
     $effect(() => {
         input.focus();
     });
@@ -60,14 +60,14 @@
     );
 
     let search = $state("");
-    $effect(() => {
-        console.log(items.map((item, i) => [item, i]));
-    });
     let results = $derived(
         search.trim() === "" || stage !== 0
             ? Object.entries(
                   Object.fromEntries(
-                      categorySearchItems.map((item, i) => [item.name, [item, i]]),
+                      categorySearchItems.map((item, i) => [
+                          item.name,
+                          [item, i],
+                      ]),
                   ),
               ).map(([_, [item, i]]) => ({
                   refIndex: i as number,
@@ -78,9 +78,6 @@
     const overflowLimit = 6;
     let overflow = $derived(results.length > overflowLimit);
     let trimmedResults = $derived(results.slice(0, overflowLimit));
-    $effect(() => {
-        console.log(search, results);
-    });
 
     let amount = null;
     let category: string[] = $state([]);
@@ -112,6 +109,7 @@
                 { category: category, amount: amount!, comment: input.value },
                 `${footerState.year}-${footerState.month}`,
             );
+            toast.success("Added budget entry!")
             close();
             stage = 0;
         }

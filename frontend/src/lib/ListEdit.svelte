@@ -38,7 +38,7 @@
         </tr>
     </thead>
     <tbody>
-        {#each entries as entry}
+        {#each entries as entry (entry.id)}
             <tr>
                 <td>
                     {entry.name}

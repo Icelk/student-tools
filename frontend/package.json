@@ -6,6 +6,7 @@
     "dev": "vite",
     "format": "deno fmt",
     "build": "vite build",
+    "build:watch": "vite build --watch",
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
@@ -19,6 +20,7 @@
     "@types/d3-sankey": "^0.12.4",
     "svelte": "^5.25.3",
     "svelte-check": "^4.1.5",
+    "svelte-french-toast": "2.0.0-alpha.0",
     "typescript": "^5.8.2",
     "vite": "^6.2.3"
   },
