@@ -3,11 +3,10 @@
   "version": "0.0.1",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "deno run -A --node-modules-dir npm:vite",
     "format": "deno fmt",
-    "build": "vite build",
-    "build:watch": "vite build --watch",
-    "preview": "vite preview",
+    "build": "deno run -A --node-modules-dir npm:vite build",
+    "build:watch": "deno run -A --node-modules-dir npm:vite build --watch",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
   },
