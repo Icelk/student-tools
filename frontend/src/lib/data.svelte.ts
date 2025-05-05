@@ -32,7 +32,9 @@ export function updateId(id: string) {
             Array.from(d.flags)
                 .filter((flag) => flag.trim().length > 0)
                 .join(",")
-        }\n${from + "\0" + d.category.join("\0").replace(" ", "_")}\n${d.comment}`,
+        }\n${
+            from + "\0" + d.category.join("\0").replace(" ", "_")
+        }\n${d.comment}`,
     });
 }
 export function deleteId(id: string) {
@@ -86,7 +88,7 @@ function setPromise(p: Promise<Response>, date: string) {
             }
             if (!afterMail) return;
             let [id, amount, flags, category, ...comments] = line.split(" ");
-            const comment = comments.join(" ")
+            const comment = comments.join(" ");
             let entry: DataEntry = {
                 id,
                 amount: +amount,
