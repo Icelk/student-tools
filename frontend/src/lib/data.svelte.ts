@@ -23,8 +23,8 @@ export function updateId(id: string) {
         if (v) return [v, tag];
     };
 
-    const [d, from] = (find(data.data!.incomes, id, "income") ??
-        find(data.data!.expenses, id, "expense"))!;
+    const [d, from] = (find(data.data!.incomes, id, "Incomes") ??
+        find(data.data!.expenses, id, "Expenses"))!;
     console.log(d);
     backendFetch(`items?date=${data.data!.date}`, {
         method: "PATCH",
@@ -96,7 +96,7 @@ function setPromise(p: Promise<Response>, date: string) {
                 category: category.replace("_", " ").split("\0").slice(1),
                 comment,
             };
-            if (category.startsWith("Incomes")) {
+            if (category.startsWith("Incomes") || category.startsWith("income")) {
                 incomes.push(entry);
             } else {
                 expenses.push(entry);

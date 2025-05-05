@@ -123,6 +123,7 @@
                         value: 0,
                         kind: "number",
                         displayName: "Value (editable)",
+                        currency: "SEK",
                         onChange: (id, v) => {
                             getIdx(data.incomes, id).amount = v;
                             updateId(id);
