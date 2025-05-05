@@ -25,7 +25,6 @@
     } = $props();
     const nf = Intl.NumberFormat("sv-SE");
     const formatSek = (n: number) => nf.format(n).replace(",", ".");
-    entries.sort((a, b) => (a.id < b.id ? -1 : 1));
 </script>
 
 <table>

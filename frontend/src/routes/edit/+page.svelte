@@ -29,11 +29,8 @@
             monthData.data?.expenses || [],
         ),
     });
-    const expenses = $derived(toEditList(data.expenses).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
-    const incomes = $derived(toEditList(data.incomes).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
-    $effect(() => {
-        console.log(monthData?.data?.incomes, data?.incomes);
-    });
+    const expenses = $derived(toEditList(data?.expenses).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
+    const incomes = $derived(toEditList(data?.incomes).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
 </script>
 
 <div style="display: flex; align-items: center; flex-direction: column;">

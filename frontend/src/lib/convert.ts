@@ -115,7 +115,7 @@ export function toEditList(data: Data): {
     id: string;
     editables: Map<string, string | boolean | number>;
 }[] {
-    return data.map((d) => {
+    return (data ?? []).map((d) => {
         const editables: [string, string | boolean | number][] = [
             ...d.flags,
         ].map((flag) => [flag, true]);
@@ -125,7 +125,6 @@ export function toEditList(data: Data): {
             id: d.id,
             name: d.category.join(" > "),
             editables: new Map(editables),
-            value: d.amount,
         };
     });
 }
