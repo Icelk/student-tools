@@ -14,8 +14,8 @@ const config = {
         adapter: adapter(),
     },
     paths: {
-        base: "/budget"
-    }
+        base: "/budget",
+    },
 };
 
 export default config;

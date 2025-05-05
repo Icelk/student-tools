@@ -1,31 +1,31 @@
 {
-  "name": "budget-planner",
-  "version": "0.0.1",
-  "type": "module",
-  "scripts": {
-    "dev": "deno run -A --node-modules-dir npm:vite",
-    "format": "deno fmt",
-    "build": "deno run -A --node-modules-dir npm:vite build",
-    "build:watch": "deno run -A --node-modules-dir npm:vite build --watch",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
-    "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
-  },
-  "devDependencies": {
-    "@sveltejs/adapter-auto": "^5.0.0",
-    "@sveltejs/adapter-static": "^3.0.8",
-    "@sveltejs/kit": "^2.20.2",
-    "@sveltejs/vite-plugin-svelte": "^5.0.3",
-    "@types/d3": "^7.4.3",
-    "@types/d3-sankey": "^0.12.4",
-    "svelte": "^5.25.3",
-    "svelte-check": "^4.1.5",
-    "svelte-french-toast": "2.0.0-alpha.0",
-    "typescript": "^5.8.2",
-    "vite": "^6.2.3"
-  },
-  "dependencies": {
-    "d3": "^7.9.0",
-    "d3-sankey": "^0.12.3",
-    "fuse.js": "^7.1.0"
-  }
+    "name": "budget-planner",
+    "version": "0.0.1",
+    "type": "module",
+    "scripts": {
+        "dev": "deno run -A --node-modules-dir npm:vite",
+        "format": "deno fmt",
+        "build": "deno run -A --node-modules-dir npm:vite build",
+        "build:watch": "deno run -A --node-modules-dir npm:vite build --watch",
+        "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+        "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch"
+    },
+    "devDependencies": {
+        "@sveltejs/adapter-auto": "^5.0.0",
+        "@sveltejs/adapter-static": "^3.0.8",
+        "@sveltejs/kit": "^2.20.2",
+        "@sveltejs/vite-plugin-svelte": "^5.0.3",
+        "@types/d3": "^7.4.3",
+        "@types/d3-sankey": "^0.12.4",
+        "svelte": "^5.25.3",
+        "svelte-check": "^4.1.5",
+        "svelte-french-toast": "2.0.0-alpha.0",
+        "typescript": "^5.8.2",
+        "vite": "^6.2.3"
+    },
+    "dependencies": {
+        "d3": "^7.9.0",
+        "d3-sankey": "^0.12.3",
+        "fuse.js": "^7.1.0"
+    }
 }

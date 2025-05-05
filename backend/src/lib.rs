@@ -8,13 +8,19 @@
 //! - [x] make query parameter date= and not just ?
 //! - [x] impl auth on backend
 //! - [ ] Add template button for empty month to populate with categories
-//! - [ ] LAUUUUNCH start using it!!
-//! - [ ] Add comment to UI
+//! - [x] LAUUUUNCH start using it!!
+//! - [ ] Add "Create expense" & "Create income" when no search results found
+//! - [x] Add comment to UI
+//! - [ ] Add date to DB
+//! - [ ] Preview next month's contents in frontend
+//! - [ ] Make copying from pre month work
 //! - [ ] impl account page
+//! - [ ] Add reset month button
 //! - [x] implement server communication
 //! - savings UI
 //! - savings in sankey
 //! - [x] rename values
+//! - [ ] rename values (UI)
 //! - offline mode
 //! - strategies for shared economy
 //! - share economy with someone (accept in profile page, only one shared economy at a time)
@@ -891,12 +897,13 @@ fn parse_empty_for_flag(flag: &str) -> Option<u16> {
 }
 fn splitn<const N: usize>(s: &str, sep: char) -> Option<[&str; N]> {
     let mut arr = [""; N];
-    let mut iter = s.split(sep);
+    let mut iter = s.splitn(N, sep);
     for s in &mut arr {
         let next = iter.next()?;
         *s = next;
     }
     if iter.next().is_some() {
+        eprintln!("SHOULD NEVER HAPPEN");
         return None;
     }
     Some(arr)

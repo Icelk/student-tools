@@ -1,24 +1,26 @@
 <script lang="ts">
+    type Editable<T, name> = {
+        displayName?: string;
+        kind: name;
+        value?: T;
+        onChange: (id: string, newValue: T) => void;
+    };
     const {
         entries,
-        bools,
-        onChangeValue,
+        editables,
         onDelete,
     }: {
         entries: {
             name: string;
-            value: number;
             id: string;
-            bools: Set<string>;
+            editables: Map<string, boolean | number | string>;
         }[];
-        bools: {
-            [name: string]: {
-                displayName: string;
-                value: boolean;
-                onChange: (id: string, newValue: boolean) => void;
-            };
+        editables: {
+            [name: string]:
+                | Editable<boolean, "bool">
+                | (Editable<number, "number"> & { currency?: string })
+                | Editable<string, "string">;
         };
-        onChangeValue: (id: string, value: number) => void;
         onDelete: (id: string) => void;
     } = $props();
     const nf = Intl.NumberFormat("sv-SE");
@@ -30,9 +32,8 @@
     <thead>
         <tr>
             <th>Category</th>
-            <th>Value (editable)</th>
-            {#each Object.entries(bools) as [name, bool] (name)}
-                <th>{bool.displayName ?? name}</th>
+            {#each Object.entries(editables) as [name, data] (name)}
+                <th>{data.displayName ?? name}</th>
             {/each}
             <th>Remove</th>
         </tr>
@@ -43,34 +44,64 @@
                 <td>
                     {entry.name}
                 </td>
-                <td>
-                    <input
-                        type="text"
-                        class="number-input"
-                        value={formatSek(entry.value)}
-                        onchange={(e) => {
-                            const v = +e.currentTarget.value.replace(/\W/, "");
-                            if (isFinite(v)) onChangeValue(entry.id, v);
-                        }}
-                    />
-                    SEK
-                </td>
-                {#each Object.entries(bools) as [id, bool] (id)}
-                    <td>
-                        <div class="td-checkbox">
+                {#each Object.entries(editables) as [id, data] (id)}
+                    {#if data.kind === "number"}
+                        <td>
                             <input
-                                type="checkbox"
-                                name={bool.displayName ?? id}
-                                checked={entry.bools.has(id)}
+                                type="text"
+                                class="number-input"
+                                value={formatSek(
+                                    +(
+                                        entry.editables.get(id) ??
+                                        data.value ??
+                                        0
+                                    ),
+                                )}
                                 onchange={(e) => {
-                                    bool.onChange(
+                                    const v = +e.currentTarget.value.replace(
+                                        /\W/,
+                                        "",
+                                    );
+                                    if (isFinite(v)) data.onChange(entry.id, v);
+                                }}
+                            />
+                            {data.currency ?? ""}
+                        </td>
+                    {:else if data.kind === "string"}
+                        <td>
+                            <input
+                                type="text"
+                                class="text-input"
+                                value={entry.editables.get(id)?.toString() ??
+                                    data.value ??
+                                    ""}
+                                onchange={(e) => {
+                                    data.onChange(
                                         entry.id,
-                                        e.currentTarget.checked,
+                                        e.currentTarget.value,
                                     );
                                 }}
                             />
-                        </div>
-                    </td>
+                        </td>
+                    {:else if data.kind === "bool"}
+                        <td>
+                            <div class="td-checkbox">
+                                <input
+                                    type="checkbox"
+                                    name={data.displayName ?? id}
+                                    checked={!!(
+                                        entry.editables.get(id) ?? data.value
+                                    )}
+                                    onchange={(e) => {
+                                        data.onChange(
+                                            entry.id,
+                                            e.currentTarget.checked,
+                                        );
+                                    }}
+                                />
+                            </div>
+                        </td>
+                    {/if}
                 {/each}
                 <td>
                     <button
@@ -117,13 +148,18 @@
         padding-right: 10px;
         font-weight: 700;
     }
-    .number-input {
+    .number-input, .text-input {
         background: none;
         border: none;
         font-size: inherit;
         font-family: inherit;
+    }
+    .number-input {
         width: 6em;
         text-align: right;
+    }
+    .text-input {
+        width: 12em;
     }
     .td-checkbox {
         display: flex;

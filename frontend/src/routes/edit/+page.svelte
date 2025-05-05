@@ -29,6 +29,8 @@
             monthData.data?.expenses || [],
         ),
     });
+    const expenses = $derived(toEditList(data.expenses).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
+    const incomes = $derived(toEditList(data.incomes).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
     $effect(() => {
         console.log(monthData?.data?.incomes, data?.incomes);
     });
@@ -56,10 +58,21 @@
             />
             <h1>Expenses</h1>
             <ListEdit
-                entries={toEditList(data.expenses)}
-                bools={{
+                entries={expenses}
+                editables={{
+                    value: {
+                        value: 0,
+                        kind: "number",
+                        displayName: "Value (editable)",
+                        currency: "SEK",
+                        onChange: (id, v) => {
+                            getIdx(data.expenses, id).amount = v;
+                            updateId(id);
+                        }
+                    },
                     repeat: {
                         value: false,
+                        kind: "bool",
                         displayName: "Repeat monthly",
                         onChange: (id, b) => {
                             const v = getIdx(data.expenses, id);
@@ -75,6 +88,7 @@
                     },
                     mutual: {
                         value: false,
+                        kind: "bool",
                         displayName: "Mutual",
                         onChange: (id, b) => {
                             const v = getIdx(data.expenses, id);
@@ -88,23 +102,38 @@
                             updateId(id);
                         },
                     },
+                    comment: {
+                        value: "",
+                        kind: "string",
+                        displayName: "Comment",
+                        onChange: (id, v) => {
+                            getIdx(data.expenses, id).comment = v;
+                            updateId(id);
+                        }
+                    }
                 }}
                 onDelete={(id) => {
                     let idx = findIdx(data.expenses, id);
                     data.expenses.splice(idx, 1);
                     deleteId(id);
                 }}
-                onChangeValue={(id, v) => {
-                    getIdx(data.expenses, id).amount = v;
-                    updateId(id);
-                }}
             />
             <h1>Incomes</h1>
             <ListEdit
-                entries={toEditList(data.incomes)}
-                bools={{
+                entries={incomes}
+                editables={{
+                    value: {
+                        value: 0,
+                        kind: "number",
+                        displayName: "Value (editable)",
+                        onChange: (id, v) => {
+                            getIdx(data.incomes, id).amount = v;
+                            updateId(id);
+                        }
+                    },
                     repeat: {
                         value: false,
+                        kind: "bool",
                         displayName: "Repeat monthly",
                         onChange: (id, b) => {
                             const v = getIdx(data.incomes, id);
@@ -118,15 +147,20 @@
                             updateId(id);
                         },
                     },
+                    comment: {
+                        value: "",
+                        kind: "string",
+                        displayName: "Comment",
+                        onChange: (id, v) => {
+                            getIdx(data.incomes, id).comment = v;
+                            updateId(id);
+                        }
+                    }
                 }}
                 onDelete={(id) => {
                     let idx = findIdx(data.incomes, id);
                     data.incomes.splice(idx, 1);
                     deleteId(id);
-                }}
-                onChangeValue={(id, v) => {
-                    getIdx(data.incomes, id).amount = v;
-                    updateId(id);
                 }}
             />
         {/if}

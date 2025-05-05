@@ -131,7 +131,7 @@
         placeholder={inputMessage}
         pattern={stage === 2
             ? "[0-9]+"
-            : stage !== 3
+            : stage !== 3 && stage !== 1
               ? "([^\\x20])+"
               : undefined}
         minlength={stage === 2 ? 1 : undefined}
