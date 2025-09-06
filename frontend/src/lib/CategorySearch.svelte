@@ -37,8 +37,20 @@
             onlySubcategory: true,
         },
     ]);
+    const categorySearchItemsDeduped = $derived(
+        Object.entries(
+            Object.fromEntries(
+                categorySearchItems.map((item) => [
+                    item.category.join("\0"),
+                    item,
+                ]),
+            ),
+        ).map(([_k, v]) => v),
+    );
 
-    const fuse = $derived(new Fuse(categorySearchItems, { keys: ["name"] }));
+    const fuse = $derived(
+        new Fuse(categorySearchItemsDeduped, { keys: ["name"] }),
+    );
 
     let input: HTMLInputElement;
 
@@ -78,6 +90,36 @@
     const overflowLimit = 6;
     let overflow = $derived(results.length > overflowLimit);
     let trimmedResults = $derived(results.slice(0, overflowLimit));
+    let expandedResults = $derived.by(() => {
+        if (trimmedResults.length === 0) {
+            return [
+                {
+                    refIndex: 0,
+                    idx: 0,
+                    item: {
+                        name: ["Expenses", search].join(" > "),
+                        id: "Expenses" + search,
+                        category: ["Expenses", search],
+                        // hack
+                        onlySubcategory: true,
+                    },
+                },
+                {
+                    refIndex: 0,
+                    idx: 0,
+                    item: {
+                        name: ["Incomes", search].join(" > "),
+                        id: "Incomes" + search,
+                        category: ["Incomes", search],
+                        // hack
+                        onlySubcategory: true,
+                    },
+                },
+            ];
+        } else {
+            return trimmedResults;
+        }
+    });
 
     let amount = null;
     let category: string[] = $state([]);
@@ -87,12 +129,11 @@
         requiredStage?: number,
     ) {
         if (!input.checkValidity()) return;
-        if (results[index].item.category.length < 2) addCategory = true;
+        if (expandedResults[index].item.category.length < 2) addCategory = true;
         if (requiredStage !== undefined && requiredStage !== stage) return;
-        if (stage === 0 && results.length === 0) return;
+        if (stage === 0 && expandedResults.length === 0) return;
         if (stage === 0) {
-            category = results[index].item.category;
-            console.log(results[index].item.category, category);
+            category = expandedResults[index].item.category;
             if (addCategory) {
                 stage = 1;
             } else {
@@ -109,7 +150,7 @@
                 { category: category, amount: amount!, comment: input.value },
                 `${footerState.year}-${footerState.month}`,
             );
-            toast.success("Added budget entry!")
+            toast.success("Added budget entry!");
             close();
             stage = 0;
         }
@@ -149,7 +190,7 @@
     <hr />
     <div>
         {#if stage === 0}
-            {#each trimmedResults as { refIndex, item: { name, id, onlySubcategory } }, idx}
+            {#each expandedResults as { refIndex, item: { name, id, onlySubcategory } }, idx}
                 <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <div
                     class="item"

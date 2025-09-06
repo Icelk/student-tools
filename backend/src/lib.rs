@@ -7,10 +7,10 @@
 //! - [x] make backend work
 //! - [x] make query parameter date= and not just ?
 //! - [x] impl auth on backend
+//! - [x] Add "Create expense" & "Create income" when no search results found
 //! - [ ] Make same name for expense & income work
 //! - [ ] Add template button for empty month to populate with categories
 //! - [x] LAUUUUNCH start using it!!
-//! - [ ] Add "Create expense" & "Create income" when no search results found
 //! - [ ] Make BG clickable in popup to cancel popup
 //! - [x] Add comment to UI
 //! - [ ] Add date to DB
