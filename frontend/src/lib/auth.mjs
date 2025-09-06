@@ -1,4 +1,4 @@
-import { backendFetch, BASE_URL } from "./fetch";
+import { backendFetch } from "./fetch";
 
 // copied from the kvarn-auth repo
 

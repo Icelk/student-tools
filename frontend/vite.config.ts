@@ -8,7 +8,10 @@ export default defineConfig({
     plugins: [sveltekit()],
     server: {
         proxy: {
-            "/budget": "http://localhost:8080",
+            "/budget/": "http://localhost:8080",
         },
+        watch: {
+            usePolling: true
+        }
     },
 });
