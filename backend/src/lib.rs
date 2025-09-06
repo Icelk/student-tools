@@ -71,7 +71,7 @@ impl FromStr for Date {
 }
 impl Display for Date {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        write!(f, "{}-{}", self.year, self.month)
+        write!(f, "{:04}-{:02}", self.year, self.month)
     }
 }
 
@@ -665,6 +665,7 @@ impl ItemsFile {
             }
             Ok(Some(v)) => Ok(v),
             Ok(None) => {
+                // println!("Search for history");
                 let walkdir = walkdir::WalkDir::new(format!("{storage_path}/{user}"));
                 let files: Vec<_> = walkdir
                     .sort_by_file_name()
@@ -672,6 +673,7 @@ impl ItemsFile {
                     .into_iter()
                     .filter_map(|entry| Some(entry.ok()?.into_path()))
                     .collect();
+                // println!("{:?}", files);
                 let needle = PathBuf::from(format!("{date}.txt"));
                 let precedent = if let Some(idx) = files
                     .binary_search_by(|a| {
@@ -689,6 +691,7 @@ impl ItemsFile {
                         // no precedent
                         ItemsFile::DEFAULT_BYTES
                     } else {
+                        // println!("Got match: {:?} {}", files[idx - 1], idx);
                         let date = files[idx - 1].file_stem().unwrap().to_str().unwrap();
                         let Ok(date) = date.parse() else {
                             return Err(default_error_response(
