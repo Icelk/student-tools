@@ -180,17 +180,16 @@ pub fn backend(
 
                     match *req.method() {
                         Method::GET => {
-                            let data = match ItemsFile::read(storage_path, &user, date, host).await
+                            let data = match ItemsFile::read_history(
+                                storage_path,
+                                &user,
+                                date,
+                                host,
+                            )
+                            .await
                             {
-                                Err(err) => {
-                                    return default_error_response(
-                                        StatusCode::INTERNAL_SERVER_ERROR,
-                                        host,
-                                        Some(&err),
-                                    )
-                                    .await
-                                }
-                                Ok(v) => v.unwrap_or(ItemsFile::DEFAULT_BYTES),
+                                Err(err) => return err,
+                                Ok(v) => v,
                             };
                             FatResponse::no_cache(Response::new(data))
                         }
@@ -229,74 +228,26 @@ pub fn backend(
                             // see above
                             let value = amount.parse().unwrap();
 
-                            let data = match ItemsFile::read_parse(storage_path, &user, date, host)
-                                .await
+                            let data = match ItemsFile::read_history(
+                                storage_path,
+                                &user,
+                                date,
+                                host,
+                            )
+                            .await
                             {
-                                Err(err) => {
-                                    return default_error_response(
-                                        StatusCode::INTERNAL_SERVER_ERROR,
-                                        host,
-                                        Some(&err),
-                                    )
-                                    .await
-                                }
-                                Ok(Some(v)) => v,
-                                Ok(None) => {
-                                    let walkdir =
-                                        walkdir::WalkDir::new(format!("{storage_path}/{user}"));
-                                    let files: Vec<_> = walkdir
-                                        .sort_by_file_name()
-                                        .min_depth(1)
-                                        .into_iter()
-                                        .filter_map(|entry| Some(entry.ok()?.into_path()))
-                                        .collect();
-                                    let needle = PathBuf::from(format!("{date}.txt"));
-                                    let precedent = if let Some(idx) =
-                                        files.binary_search(&needle).err()
-                                    {
-                                        // idx is where it should be inserted (a.k.a. where the next
-                                        // after is right now), so we're interested in idx - 1
-                                        // read old file & copy recurring & decrement
-                                        if idx == 0 {
-                                            // no precedent
-                                            ItemsFile::default()
-                                        } else {
-                                            let date = files[idx - 1]
-                                                .file_stem()
-                                                .unwrap()
-                                                .to_str()
-                                                .unwrap();
-                                            let Ok(date) = date.parse() else {
-                                                return default_error_response(
-                                                    StatusCode::INTERNAL_SERVER_ERROR,
-                                                    host,
-                                                    Some("invalid file names in data directory"),
-                                                )
-                                                .await;
-                                            };
-                                            match ItemsFile::read_parse(
-                                                storage_path,
-                                                &user,
-                                                date,
-                                                host,
-                                            )
-                                            .await
-                                            {
-                                                Ok(Some(v)) => {
-                                                    // change with new data version
-                                                    let v = v.into_latest_inner();
-                                                    let v = v.next_month();
-                                                    ItemsFile::V1(v)
-                                                }
-                                                _ => ItemsFile::default(),
-                                            }
-                                        }
-                                    } else {
-                                        // no precedent
-                                        ItemsFile::default()
-                                    };
-                                    precedent
-                                }
+                                Err(err) => return err,
+                                Ok(v) => match ItemsFile::parse(&v) {
+                                    Ok(v) => v,
+                                    Err(err) => {
+                                        return default_error_response(
+                                            StatusCode::INTERNAL_SERVER_ERROR,
+                                            host,
+                                            Some(&err),
+                                        )
+                                        .await
+                                    }
+                                },
                             };
 
                             let Ok(mut file) =
@@ -680,6 +631,10 @@ impl ItemsFile {
     fn save_path(storage_path: &str, user: &str, date: Date) -> CompactString {
         format_compact!("{storage_path}/{user}/{date}.txt")
     }
+    fn parse(bytes: &[u8]) -> Result<Self, CompactString> {
+        let s = core::str::from_utf8(bytes).unwrap();
+        s.parse()
+    }
     async fn read_parse(
         storage_path: &str,
         user: &str,
@@ -689,12 +644,77 @@ impl ItemsFile {
         let Some(read) = Self::read(storage_path, user, date, host).await? else {
             return Ok(None);
         };
-        let s = core::str::from_utf8(&read).unwrap();
-        Ok(Some(s.parse()?))
+        Self::parse(&read).map(Some)
     }
     fn into_bytes(self) -> Bytes {
         let latest = self.into_latest();
         latest.to_bytes()
+    }
+    async fn read_history(
+        storage_path: &str,
+        user: &str,
+        date: Date,
+        host: &Host,
+    ) -> Result<Bytes, FatResponse> {
+        match ItemsFile::read(storage_path, user, date, host).await {
+            Err(err) => {
+                Err(
+                    default_error_response(StatusCode::INTERNAL_SERVER_ERROR, host, Some(&err))
+                        .await,
+                )
+            }
+            Ok(Some(v)) => Ok(v),
+            Ok(None) => {
+                let walkdir = walkdir::WalkDir::new(format!("{storage_path}/{user}"));
+                let files: Vec<_> = walkdir
+                    .sort_by_file_name()
+                    .min_depth(1)
+                    .into_iter()
+                    .filter_map(|entry| Some(entry.ok()?.into_path()))
+                    .collect();
+                let needle = PathBuf::from(format!("{date}.txt"));
+                let precedent = if let Some(idx) = files
+                    .binary_search_by(|a| {
+                        a.components()
+                            .next_back()
+                            .unwrap()
+                            .cmp(&needle.components().next_back().unwrap())
+                    })
+                    .err()
+                {
+                    // idx is where it should be inserted (a.k.a. where the next
+                    // after is right now), so we're interested in idx - 1
+                    // read old file & copy recurring & decrement
+                    if idx == 0 {
+                        // no precedent
+                        ItemsFile::DEFAULT_BYTES
+                    } else {
+                        let date = files[idx - 1].file_stem().unwrap().to_str().unwrap();
+                        let Ok(date) = date.parse() else {
+                            return Err(default_error_response(
+                                StatusCode::INTERNAL_SERVER_ERROR,
+                                host,
+                                Some("invalid file names in data directory"),
+                            )
+                            .await);
+                        };
+                        match ItemsFile::read_parse(storage_path, user, date, host).await {
+                            Ok(Some(v)) => {
+                                // change with new data version
+                                let v = v.into_latest_inner();
+                                let v = v.next_month();
+                                ItemsFile::V1(v).to_bytes()
+                            }
+                            _ => ItemsFile::DEFAULT_BYTES,
+                        }
+                    }
+                } else {
+                    // no precedent
+                    ItemsFile::DEFAULT_BYTES
+                };
+                Ok(precedent)
+            }
+        }
     }
     /// # Panics
     ///
@@ -735,7 +755,7 @@ impl FromStr for ItemsFile {
         Ok(v)
     }
 }
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 struct ItemV1 {
     /// HEX 32-bit number
     id: CompactString,
@@ -796,7 +816,7 @@ impl Display for ItemV1 {
         )
     }
 }
-#[derive(Default)]
+#[derive(Default, Debug)]
 struct ItemsFileV1 {
     items: HashMap<CompactString, ItemV1>,
     shared_emails: Vec<CompactString>,
