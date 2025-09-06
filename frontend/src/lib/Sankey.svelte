@@ -17,10 +17,13 @@
                 ? d3.format(p.format || ",").toString()
                 : p.format;
 
+        const getId = (id: string) => id.split("\0").at(-1) || (p.middleNodeName ?? "")
+        // const getId = (id: string) => id
+
         const o: Options = {
             fontSize: 10,
-            nodeLabel: (d) => d.id,
-            nodeTitle: (d) => `${d.id}\n${format(d.value)}`,
+            nodeLabel: (d) => getId(d.id),
+            nodeTitle: (d) => `${getId(d.id)}\n${format(d.value)}`,
             nodeSort: undefined,
             nodeWidth: 15,
             nodePadding: 10,
@@ -33,7 +36,7 @@
             linkTarget: ({ target }) => target,
             linkValue: ({ value }) => value,
             linkTitle: (d) =>
-                `${d.source.id} → ${d.target.id}\n${format(d.value)}`,
+                `${getId(d.source.id)} → ${getId(d.target.id)}\n${format(d.value)}`,
             linkStrokeOpacity: 0.5,
             colors: [...d3.schemeTableau10],
             italicKey: "",

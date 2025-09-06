@@ -5,20 +5,22 @@
     import { data as monthData, setTestData } from "$lib/data.svelte";
     import { footerState } from "$lib/footer.svelte";
     import * as d3 from "d3";
-    import { loginStatus} from "$lib/auth.mjs"
+    import { loginStatus } from "$lib/auth.mjs";
 
     // setTestData();
     const { middle, links } = $derived(
-        toSankey(monthData.data!.incomes, monthData.data!.expenses),
+        monthData?.data?.incomes && monthData?.data?.expenses
+            ? toSankey(monthData.data!.incomes, monthData.data!.expenses)
+            : ({ middle: [], links: [] } as any),
     );
 
     let addOpen = $state(false);
 
-    const login=  loginStatus("budget-jwt")
+    const login = loginStatus("budget-jwt");
     if (login === null) {
-        location.href = "login/"
+        location.href = "login/";
     }
-    console.info(`Logged in as ${login}`)
+    console.info(`Logged in as ${login}`);
 </script>
 
 <div style="display: flex; align-items: center; flex-direction: column;">

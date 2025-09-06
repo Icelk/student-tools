@@ -13,6 +13,7 @@ export type Options = {
     nodeStrokeWidth?: number;
     nodeStrokeOpacity?: number;
     nodeStrokeLinejoin?: string;
+    middleNodeName?: string;
 
     linkSource?: (link: Link) => string;
     linkTarget?: (link: Link) => string;
