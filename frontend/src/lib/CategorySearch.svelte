@@ -95,7 +95,6 @@
             return [
                 {
                     refIndex: 0,
-                    idx: 0,
                     item: {
                         name: ["Expenses", search].join(" > "),
                         id: "Expenses" + search,
@@ -106,7 +105,6 @@
                 },
                 {
                     refIndex: 0,
-                    idx: 0,
                     item: {
                         name: ["Incomes", search].join(" > "),
                         id: "Incomes" + search,
@@ -185,7 +183,6 @@
                 : e.key === "Escape"
                   ? close()
                   : undefined}
-        onchange={onInputSubmit}
     />
     <hr />
     <div>
