@@ -9,34 +9,37 @@
 //! - [x] impl auth on backend
 //! - [x] Add "Create expense" & "Create income" when no search results found
 //! - [x] Make same name for expense & income work
-//! - [ ] Add template button for empty month to populate with categories
+//! - [?] Add template button for empty month to populate with categories
 //! - [x] LAUUUUNCH start using it!!
-//! - [ ] Make BG clickable in popup to cancel popup
 //! - [x] Add comment to UI
+//! - [x] Make copying from pre month work
+//! - [ ] keypad on phone when inputting numbers
+//! - strategies for shared economy
+//!     - one account each
+//!     - m<space> before comment, makes it mutual (document in UI)
+//!     - money spent that's mutual on each's card
+//!     - make even:
+//!         - split ratio
+//!         - based on field both have that have been marked as mutual, can be list
+//!         - show who needs to pay who
+//!         - add button which adds this as a request, income for one & expense for another
+//! - [ ] impl account page
+//!     - [ ] requests feature (pair household, insert expenses in common (insert for both once
+//!           accepted))
+//!     - [ ] show mail & name & add logout button & delete account button
+//! - [ ] Make copying from prev month increment spoil timer
+//! - [ ] Make BG clickable in popup to cancel popup
 //! - [ ] Add date to DB
 //! - [ ] Preview next month's contents in frontend
-//! - [ ] Make copying from pre month work
-//! - [ ] impl account page
 //! - [ ] Add reset month button
 //! - [x] implement server communication
-//! - savings UI
+//! - savings UI (what would this even be? because stuff grows all the time!)
 //! - savings in sankey
 //! - [x] rename values
 //! - [ ] rename values (UI)
 //! - offline mode
-//! - strategies for shared economy
-//! - share economy with someone (accept in profile page, only one shared economy at a time)
-//!     - create a new ID for the shared budget
 //! - allow copying results from shared budget to one's own next month disposable income (replaces
 //!     previous with same name)
-//! - hide other's personal expenses from the other (flag on that item, to only allow someone with
-//!     that email to view)?
-//!
-//! # Shared economy
-//!
-//! - different "account id" (add that as a query parameter)
-//! - create with template (even out pay, proportional out pay)
-//! - incomes can be linked with result in UI
 
 use kvarn::prelude::*;
 
