@@ -23,7 +23,7 @@
     let settlement = $state<components["schemas"]["Settlement"] | null>(null);
     let pendingSettlement = $state<string | null>(null);
     let recordingSettlement = $state(false);
-    let swishQrCode = $state<string | null>(null);
+    let swishQrCode = $state<boolean[][] | null>(null);
     const selectedPeriod = $derived(`${footerState.year}-${footerState.month}`);
     const pendingStorageKey = "budget-pending-swish-settlement";
 
@@ -63,9 +63,12 @@
         event.preventDefault();
         try {
             const code = qrcode(0, "M");
-            code.addData(url);
+            code.addData(url, "Byte");
             code.make();
-            swishQrCode = code.createDataURL(6, 12);
+            const count = code.getModuleCount();
+            swishQrCode = Array.from({ length: count }, (_, row) =>
+                Array.from({ length: count }, (_, column) => code.isDark(row, column)),
+            );
         } catch (error) {
             toast.error(error instanceof Error ? error.message : "Could not create Swish QR code.");
         }
@@ -193,7 +196,18 @@
             <button class="qr-close" aria-label="Close" onclick={() => (swishQrCode = null)}>×</button>
             <h2 id="swish-qr-title">Pay with Swish</h2>
             <p>Scan this code with the Swish app on your phone.</p>
-            <img src={swishQrCode} alt="Swish payment QR code" width="320" height="320" />
+            <div
+                class="qr-code"
+                role="img"
+                aria-label="Swish payment QR code"
+                style:grid-template-columns={`repeat(${swishQrCode.length}, 1fr)`}
+            >
+                {#each swishQrCode as row, rowIndex (rowIndex)}
+                    {#each row as dark, columnIndex (`${rowIndex}-${columnIndex}`)}
+                        <span style:background-color={dark ? "#000000" : "#ffffff"}></span>
+                    {/each}
+                {/each}
+            </div>
         </dialog>
     </div>
 {/if}
@@ -258,11 +272,23 @@
         border: 0;
         margin: 0;
     }
-    .qr-dialog img {
-        display: block;
+    .qr-code {
+        display: grid;
         width: min(320px, 100%);
-        height: auto;
+        aspect-ratio: 1;
         margin: 1rem auto 0;
+        overflow: hidden;
+        box-sizing: border-box;
+        border: 10px solid #ffffff;
+        background-color: #ffffff;
+        color-scheme: only light;
+        forced-color-adjust: none;
+        print-color-adjust: exact;
+    }
+    .qr-code * {
+        color-scheme: only light;
+        forced-color-adjust: none;
+        print-color-adjust: exact;
     }
     .qr-close {
         position: absolute;
