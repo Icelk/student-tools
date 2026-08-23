@@ -1,13 +1,15 @@
 <script>
     import "./style.css";
 
-    	import { Toaster } from 'svelte-french-toast';
+    import { Toaster } from "svelte-french-toast";
 
     import { footerState } from "$lib/footer.svelte";
     import { goto } from "$app/navigation";
     import { page } from "$app/stores";
     import { fetchData } from "$lib/data.svelte";
-    import { BASE_URL } from "$lib/fetch";
+    import { api, appPath, BASE_URL, errorMessage } from "$lib/fetch";
+    import toast from "svelte-french-toast";
+    import { untrack } from "svelte";
 
     const { children } = $props();
 
@@ -36,11 +38,42 @@
     ];
     const currentMonth = date.getMonth();
     const goToEdit = $derived(
-        $page.url.pathname === `${BASE_URL}index.html` || location.pathname === BASE_URL,
+        location.pathname === `${BASE_URL}index.html` ||
+            location.pathname === BASE_URL,
     );
 
+    /** @type {string | undefined} */
+    let loadedPeriod;
+
     $effect(() => {
-        fetchData();
+        const year = footerState.year;
+        const month = footerState.month;
+        const period = `${year}-${month}`;
+        if ($page.url.pathname !== appPath("login/") && loadedPeriod !== period) {
+            loadedPeriod = period;
+            untrack(() => fetchData(year, month));
+        }
+    });
+
+    $effect(() => {
+        const queryToken = $page.url.searchParams.get("household-invite");
+        if (queryToken) localStorage.setItem("household-invite", queryToken);
+        const token = queryToken ?? localStorage.getItem("household-invite");
+        if (token) {
+            void api
+                .POST("/household/accept", { params: { query: { token } } })
+                .then(({ error, response }) => {
+                    if (response.status === 401) {
+                        location.href = appPath("login/");
+                        return;
+                    }
+                    localStorage.removeItem("household-invite");
+                    if (error) toast.error(errorMessage(error));
+                    else toast.success("Household invitation accepted");
+                    history.replaceState({}, "", BASE_URL);
+                    fetchData();
+                });
+        }
     });
 </script>
 
@@ -82,24 +115,30 @@
             </select>
         </div>
         <div>
-            <button onclick={() => goto(goToEdit ? `${BASE_URL}edit/` : BASE_URL)}
+            <button
+                onclick={() => goto(goToEdit ? appPath("edit/") : BASE_URL)}
                 >{goToEdit ? "Edit" : "View"}</button
-            ><span style="width: 0.5em; display: inline-block;"></span><svg
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke-width="1.5"
-                stroke="currentColor"
-                class="size-6"
-                height="1.5em"
-                style="vertical-align: bottom;"
+            ><span style="width: 0.5em; display: inline-block;"></span><button
+                class="account"
+                aria-label="Account"
+                onclick={() => goto(appPath("account/"))}
+                ><svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke-width="1.5"
+                    stroke="currentColor"
+                    class="size-6"
+                    height="1.5em"
+                    style="vertical-align: bottom;"
+                >
+                    <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
+                    />
+                </svg></button
             >
-                <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M17.982 18.725A7.488 7.488 0 0 0 12 15.75a7.488 7.488 0 0 0-5.982 2.975m11.963 0a9 9 0 1 0-11.963 0m11.963 0A8.966 8.966 0 0 1 12 21a8.966 8.966 0 0 1-5.982-2.275M15 9.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"
-                />
-            </svg>
         </div>
     </div>
 </div>
@@ -107,10 +146,6 @@
 <Toaster />
 
 <style>
-    :global(body) {
-        margin: 0;
-        padding: 0;
-    }
     .footer {
         position: fixed;
         display: flex;
@@ -123,10 +158,21 @@
     }
     .footer div div {
         font-size: 1.2em;
+        display: flex;
+        align-items: center;
     }
     .footer select,
     .footer button {
         font-size: inherit;
         font-family: inherit;
+    }
+    .account {
+        border: 0;
+        background: none;
+        padding: 0;
+        border-radius: 100%;
+    }
+    button {
+        cursor: pointer;
     }
 </style>

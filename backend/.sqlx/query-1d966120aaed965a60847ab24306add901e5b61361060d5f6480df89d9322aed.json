@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select coalesce(sum(amount_ore),0)::bigint as \"paid!\" from items where household_id=$1 and owner_id=$2 and kind='expense' and transaction_date >= $3 and transaction_date < $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "paid!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1d966120aaed965a60847ab24306add901e5b61361060d5f6480df89d9322aed"
+}

@@ -19,7 +19,7 @@
             [name: string]:
                 | Editable<boolean, "bool">
                 | (Editable<number, "number"> & { currency?: string })
-                | Editable<string, "string">;
+                | Editable<string, "string" | "date">;
         };
         onDelete: (id: string) => void;
     } = $props();
@@ -34,7 +34,7 @@
             {#each Object.entries(editables) as [name, data] (name)}
                 <th>{data.displayName ?? name}</th>
             {/each}
-            <th>Remove</th>
+            <th></th>
         </tr>
     </thead>
     <tbody>
@@ -47,7 +47,8 @@
                     {#if data.kind === "number"}
                         <td>
                             <input
-                                type="text"
+                                type="number"
+                                inputmode="decimal"
                                 class="number-input"
                                 value={formatSek(
                                     +(
@@ -57,20 +58,21 @@
                                     ),
                                 )}
                                 onchange={(e) => {
-                                    const v = +e.currentTarget.value.replace(
-                                        /\W/,
-                                        "",
+                                    const v = Number(
+                                        e.currentTarget.value.replace(",", "."),
                                     );
                                     if (isFinite(v)) data.onChange(entry.id, v);
                                 }}
                             />
                             {data.currency ?? ""}
                         </td>
-                    {:else if data.kind === "string"}
+                    {:else if data.kind === "string" || data.kind === "date"}
                         <td>
                             <input
-                                type="text"
-                                class="text-input"
+                                type={data.kind}
+                                class={data.kind === "date"
+                                    ? "text-input date-input"
+                                    : "text-input"}
                                 value={entry.editables.get(id)?.toString() ??
                                     data.value ??
                                     ""}
@@ -135,30 +137,38 @@
         border-radius: 20px;
         padding: 10px;
         background-color: #6f6f6f1f;
+width:100%;
     }
     table tbody tr:nth-child(1) td {
         padding-top: 10px;
+        /* display: flex; */
+        /* flex-direction: row; */
     }
     table thead th {
         text-align: left;
         border-bottom: 2px solid #4f4f4f3f;
-        padding-bottom: 5px;
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-bottom: 2px;
+        padding-left: 5px;
+        padding-right: 5px;
         font-weight: 700;
     }
-    .number-input, .text-input {
+    .number-input,
+    .text-input {
         background: none;
         border: none;
         font-size: inherit;
         font-family: inherit;
     }
     .number-input {
-        width: 6em;
+        width: 4em;
         text-align: right;
     }
     .text-input {
-        width: 12em;
+        min-width: 12em;
+    }
+    .date-input {
+        width: 9em;
+        min-width: 9em;
     }
     .td-checkbox {
         display: flex;
@@ -167,7 +177,7 @@
     .td-checkbox input {
         height: 1.8em;
         margin: 0;
-        width: 100%;
+        width: 2em;
         filter: saturate(0);
     }
     .delete {
@@ -179,7 +189,6 @@
         cursor: pointer;
         display: flex;
         justify-content: center;
-        width: 100%;
     }
     .delete svg {
         height: 1.8em;

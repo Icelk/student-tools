@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into month_category_suggestions(user_id,month,kind,path) values($1,$2,$3,$4) on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f068005e70ee22451d29822a3294e04a4b129bc8d000f448107dcbabb684fed7"
+}

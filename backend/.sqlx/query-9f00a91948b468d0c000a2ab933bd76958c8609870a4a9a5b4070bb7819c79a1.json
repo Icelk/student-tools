@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update users set display_name = $2, swish_phone = $3 where id = $1 returning id, email, display_name, swish_phone",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "swish_phone",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "9f00a91948b468d0c000a2ab933bd76958c8609870a4a9a5b4070bb7819c79a1"
+}

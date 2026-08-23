@@ -2,10 +2,13 @@
     import Sankey from "$lib/Sankey.svelte";
     import CategorySearch from "$lib/CategorySearch.svelte";
     import { toSankey } from "$lib/convert";
-    import { data as monthData, setTestData } from "$lib/data.svelte";
+    import { data as monthData, fetchData, importDefaultSuggestions } from "$lib/data.svelte";
     import { footerState } from "$lib/footer.svelte";
     import * as d3 from "d3";
-    import { loginStatus } from "$lib/auth.mjs";
+    import { api, errorMessage } from "$lib/fetch";
+    import type { components } from "$lib/api/schema";
+    import toast from "svelte-french-toast";
+    import { onMount } from "svelte";
 
     // setTestData();
     const { middle, links } = $derived(
@@ -16,11 +19,68 @@
 
     let addOpen = $state(false);
 
-    const login = loginStatus("budget-jwt");
-    if (login === null) {
-        location.href = "login/";
+    let settlement = $state<components["schemas"]["Settlement"] | null>(null);
+    let pendingSettlement = $state<string | null>(null);
+    let recordingSettlement = $state(false);
+    const selectedPeriod = $derived(`${footerState.year}-${footerState.month}`);
+    const pendingStorageKey = "budget-pending-swish-settlement";
+
+    onMount(() => {
+        pendingSettlement = sessionStorage.getItem(pendingStorageKey);
+    });
+
+    async function loadSettlement(year: number, month: number, signal?: AbortSignal) {
+        const { data, error } = await api.GET("/household/settlement/{year}/{month}", {
+            params: { path: { year, month } },
+            signal,
+        });
+        if (error) throw new Error(errorMessage(error));
+        if (!signal?.aborted) settlement = data ?? null;
     }
-    console.info(`Logged in as ${login}`);
+
+    $effect(() => {
+        const year = footerState.year;
+        const month = footerState.month;
+        const controller = new AbortController();
+        settlement = null;
+        void loadSettlement(year, month, controller.signal).catch((error) => {
+            if (!controller.signal.aborted) console.error("Failed to load settlement", error);
+        });
+        return () => controller.abort();
+    });
+
+    function beginSwishPayment() {
+        pendingSettlement = selectedPeriod;
+        sessionStorage.setItem(pendingStorageKey, selectedPeriod);
+    }
+
+    function clearPendingSettlement() {
+        pendingSettlement = null;
+        sessionStorage.removeItem(pendingStorageKey);
+    }
+
+    async function confirmSwishPayment(succeeded: boolean) {
+        if (!succeeded) {
+            clearPendingSettlement();
+            return;
+        }
+        recordingSettlement = true;
+        const year = footerState.year;
+        const month = footerState.month;
+        try {
+            const { data, error } = await api.POST("/household/settlement/{year}/{month}", {
+                params: { path: { year, month } },
+            });
+            if (error) throw new Error(errorMessage(error));
+            clearPendingSettlement();
+            toast.success(data.message);
+            await Promise.all([fetchData(year, month), loadSettlement(year, month)]);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not record the payment.");
+        } finally {
+            recordingSettlement = false;
+        }
+    }
 </script>
 
 <div style="display: flex; align-items: center; flex-direction: column;">
@@ -29,6 +89,12 @@
         {#await monthData.promise}
             Loading...
         {:then _}
+            {#if monthData.data && !monthData.data.persisted}
+                <div class="notice">
+                    Showing suggestions copied from the immediately previous month.
+                    <button onclick={() => importDefaultSuggestions().catch((error) => toast.error(error.message))}>Add default suggestions</button>
+                </div>
+            {/if}
             <Sankey
                 {links}
                 {middle}
@@ -44,6 +110,27 @@
                 height={600}
                 fontSize={20}
             />
+            {#if settlement}
+                {#if settlement.amount > 0}
+                    <p class="settlement">You owe {settlement.recipient_name} {settlement.amount.toFixed(2)} SEK.
+                        {#if settlement.swish_url}<a href={settlement.swish_url} onclick={beginSwishPayment}>Pay with Swish</a>{/if}
+                    </p>
+                    {#if pendingSettlement === selectedPeriod}
+                        <div class="settlement-confirmation">
+                            <span>Did the Swish payment go through?</span>
+                            <button disabled={recordingSettlement} onclick={() => confirmSwishPayment(true)}>
+                                {recordingSettlement ? "Recording…" : "Yes, record it"}
+                            </button>
+                            <button disabled={recordingSettlement} onclick={() => confirmSwishPayment(false)}>No</button>
+                        </div>
+                    {/if}
+                {:else if settlement.amount < 0}
+                    <p class="settlement">Your household member owes you {Math.abs(settlement.amount).toFixed(2)} SEK.</p>
+                {/if}
+            {/if}
+            <!-- {#if monthData.data?.persisted} -->
+            <!--     <button class="reset" onclick={() => confirm("Reset this month?") && resetMonth().catch((error) => toast.error(error.message))}>Reset month</button> -->
+            <!-- {/if} -->
         {/await}
     </div>
     <div id="add-container">
@@ -98,5 +185,15 @@
         align-items: end;
         bottom: 0;
         width: min(90ch, 90vw);
+    }
+    .notice, .settlement { padding: 0.8rem; border-radius: 0.6rem; background: #dfdfdf; }
+    .settlement-confirmation {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+        padding: 0.8rem;
+        border-radius: 0.6rem;
+        background: #dfdfdf;
     }
 </style>

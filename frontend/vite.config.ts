@@ -1,17 +1,15 @@
 import { sveltekit } from "@sveltejs/kit/vite";
 import { defineConfig } from "vite";
-import dns from 'node:dns'
-
-dns.setDefaultResultOrder('verbatim')
-
+const configuredBase = process.env.BASE_PATH?.trim() ?? "";
+const base = configuredBase === "/" ? "" : `/${configuredBase.replace(/^\/+|\/+$/g, "")}`;
 export default defineConfig({
     plugins: [sveltekit()],
     server: {
         proxy: {
-            "/budget/": "http://localhost:8080",
+            [`${base}/api/`]: "http://localhost:8080",
         },
         watch: {
-            usePolling: true
-        }
+            usePolling: true,
+        },
     },
 });

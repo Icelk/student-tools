@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select u.id,u.email,u.display_name,u.swish_phone,m.share_basis_points from household_members m join users u on u.id=m.user_id where m.household_id=$1 order by u.created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "swish_phone",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "share_basis_points",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "edab2b10c5f8d3ed286dc84fb2b971a6cf3885cacc7bc366ea8e976f4b7c9e79"
+}

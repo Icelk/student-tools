@@ -11,9 +11,11 @@
         data as monthData,
         setTestData,
         deleteId,
+        importDefaultSuggestions,
         updateId,
     } from "$lib/data.svelte";
     import * as d3 from "d3";
+    import toast from "svelte-french-toast";
 
     // setTestData();
     const findIdx = (tree: Data, id: string): number => {
@@ -29,8 +31,8 @@
             monthData.data?.expenses || [],
         ),
     });
-    const expenses = $derived(toEditList(data?.expenses).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
-    const incomes = $derived(toEditList(data?.incomes).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
+    const expenses = $derived(toEditList(data?.expenses.filter((item) => item.canEdit && !item.preview)).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
+    const incomes = $derived(toEditList(data?.incomes.filter((item) => item.canEdit && !item.preview)).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
 </script>
 
 <div style="display: flex; align-items: center; flex-direction: column;">
@@ -38,6 +40,13 @@
         {#if !monthData.data}
             Loading...
         {:else}
+            <button
+                class="import-template"
+                onclick={() =>
+                    importDefaultSuggestions()
+                        .then(() => toast.success("Default suggestions imported"))
+                        .catch((error) => toast.error(error.message))}
+            >Import default suggestions</button>
             <Sankey
                 {links}
                 {middle}
@@ -60,7 +69,7 @@
                     value: {
                         value: 0,
                         kind: "number",
-                        displayName: "Value (editable)",
+                        displayName: "Amount",
                         currency: "SEK",
                         onChange: (id, v) => {
                             getIdx(data.expenses, id).amount = v;
@@ -70,7 +79,7 @@
                     repeat: {
                         value: false,
                         kind: "bool",
-                        displayName: "Repeat monthly",
+                        displayName: "Repeat",
                         onChange: (id, b) => {
                             const v = getIdx(data.expenses, id);
                             const flags = v.flags;
@@ -107,7 +116,16 @@
                             getIdx(data.expenses, id).comment = v;
                             updateId(id);
                         }
-                    }
+                    },
+                    date: {
+                        value: "",
+                        kind: "date",
+                        displayName: "Date",
+                        onChange: (id, value) => {
+                            getIdx(data.expenses, id).transactionDate = value;
+                            updateId(id);
+                        },
+                    },
                 }}
                 onDelete={(id) => {
                     let idx = findIdx(data.expenses, id);
@@ -122,7 +140,7 @@
                     value: {
                         value: 0,
                         kind: "number",
-                        displayName: "Value (editable)",
+                        displayName: "Amount",
                         currency: "SEK",
                         onChange: (id, v) => {
                             getIdx(data.incomes, id).amount = v;
@@ -132,7 +150,7 @@
                     repeat: {
                         value: false,
                         kind: "bool",
-                        displayName: "Repeat monthly",
+                        displayName: "Repeat",
                         onChange: (id, b) => {
                             const v = getIdx(data.incomes, id);
                             const flags = v.flags;
@@ -153,7 +171,16 @@
                             getIdx(data.incomes, id).comment = v;
                             updateId(id);
                         }
-                    }
+                    },
+                    date: {
+                        value: "",
+                        kind: "date",
+                        displayName: "Date",
+                        onChange: (id, value) => {
+                            getIdx(data.incomes, id).transactionDate = value;
+                            updateId(id);
+                        },
+                    },
                 }}
                 onDelete={(id) => {
                     let idx = findIdx(data.incomes, id);
@@ -164,3 +191,7 @@
         {/if}
     </div>
 </div>
+
+<style>
+    .import-template { margin: 1rem 0; }
+</style>

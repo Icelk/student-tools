@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into email_throttle(email,last_sent_at,window_started_at,send_count)\n             values($1,now(),now(),1)\n             on conflict(email) do update set\n                last_sent_at=excluded.last_sent_at,\n                window_started_at=case\n                    when email_throttle.window_started_at <= excluded.last_sent_at-interval '1 minute'\n                    then excluded.last_sent_at\n                    else email_throttle.window_started_at\n                end,\n                send_count=case\n                    when email_throttle.window_started_at <= excluded.last_sent_at-interval '1 minute'\n                    then 1\n                    else email_throttle.send_count+1\n                end\n             where email_throttle.window_started_at <= excluded.last_sent_at-interval '1 minute'\n                or email_throttle.send_count < 3\n             returning email",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e27975eaba788ffa3ab98d5a2019c4a164edf733d2d0061c20962c0c20c1f900"
+}

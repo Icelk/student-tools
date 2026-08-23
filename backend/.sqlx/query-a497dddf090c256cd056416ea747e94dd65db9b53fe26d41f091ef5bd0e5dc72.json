@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select i.id,i.owner_id,coalesce(u.display_name,u.email) as \"owner_name!\",i.kind,i.amount_ore,i.category,i.comment,i.is_recurring,i.is_mutual,i.transaction_date from items i join users u on u.id=i.owner_id where i.transaction_date >= $2 and i.transaction_date < $3 and (i.owner_id=$1 or i.household_id in(select household_id from household_members where user_id=$1)) order by i.transaction_date,i.created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "amount_ore",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "category",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "comment",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "is_recurring",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 8,
+        "name": "is_mutual",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "transaction_date",
+        "type_info": "Date"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a497dddf090c256cd056416ea747e94dd65db9b53fe26d41f091ef5bd0e5dc72"
+}

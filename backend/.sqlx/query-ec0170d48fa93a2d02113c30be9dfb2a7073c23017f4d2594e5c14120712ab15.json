@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select share_basis_points from household_members where household_id=$1 and user_id=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "share_basis_points",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ec0170d48fa93a2d02113c30be9dfb2a7073c23017f4d2594e5c14120712ab15"
+}

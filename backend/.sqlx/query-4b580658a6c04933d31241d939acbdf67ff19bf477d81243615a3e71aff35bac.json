@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into budget_months(user_id,month) values($1,$3),($2,$3) on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4b580658a6c04933d31241d939acbdf67ff19bf477d81243615a3e71aff35bac"
+}

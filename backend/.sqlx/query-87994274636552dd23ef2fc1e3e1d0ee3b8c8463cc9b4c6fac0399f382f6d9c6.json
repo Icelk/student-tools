@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from settlement_transfers st\n             using items i\n             where i.settlement_transfer_id=st.id\n               and i.owner_id=$1\n               and i.transaction_date >= $2\n               and i.transaction_date < $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "87994274636552dd23ef2fc1e3e1d0ee3b8c8463cc9b4c6fac0399f382f6d9c6"
+}

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select settlement_transfer_id from items where id=$1 and owner_id=$2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "settlement_transfer_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "11e1cf93708aa4353f3812624ae6f8e8b270e53dc18922df2732053bc2dc43ec"
+}

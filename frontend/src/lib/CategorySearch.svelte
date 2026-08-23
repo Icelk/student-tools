@@ -22,8 +22,16 @@
         ...toItems(data.data?.expenses || [], "Expenses"),
         ...toItems(data.data?.incomes || [], "Incomes"),
     ]);
+    const suggestedItems: ItemExt[] = $derived(
+        (data.data?.suggestions ?? []).map((suggestion, index) => {
+            const prefix = suggestion.kind === "income" ? "Incomes" : "Expenses";
+            const category = [prefix, ...suggestion.category];
+            return { name: category.join(" > "), category, id: `suggestion-${index}` };
+        }),
+    );
     const categorySearchItems = $derived([
         ...items,
+        ...suggestedItems,
         {
             name: "Expenses",
             id: "Expenses",
@@ -142,13 +150,12 @@
             category.push(input.value);
         } else if (stage === 2) {
             stage = 3;
-            amount = +input.value;
+            amount = Number(input.value.replace(",", "."));
         } else if (stage === 3) {
-            postEntry(
+            void postEntry(
                 { category: category, amount: amount!, comment: input.value },
                 `${footerState.year}-${footerState.month}`,
-            );
-            toast.success("Added budget entry!");
+            ).then(() => toast.success("Added budget entry!")).catch((error) => toast.error(error.message));
             close();
             stage = 0;
         }
@@ -161,15 +168,18 @@
     }
 </script>
 
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<div class="backdrop" role="button" tabindex="0" aria-label="Close" onclick={close}></div>
 <div id="container">
     <!-- pattern: not contain space or newline -->
     <input
         class="checkedInput"
         type="text"
+        inputmode={stage === 2 ? "decimal" : undefined}
         name={inputMessage}
         placeholder={inputMessage}
         pattern={stage === 2
-            ? "[0-9]+"
+            ? "[0-9]+([.,][0-9]{1,2})?"
             : stage !== 3 && stage !== 1
               ? "([^\\x20])+"
               : undefined}
@@ -243,6 +253,11 @@
         padding: 2em;
         border-radius: 1em;
         box-shadow: 2em 2em 3em #0000006f;
+    }
+    .backdrop {
+        position: fixed;
+        inset: 0;
+        background: #0004;
     }
     input {
         font-size: 1.5em;

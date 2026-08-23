@@ -6,11 +6,11 @@
 
     const p: Options & { style?: string } = $props();
 
-    $effect(() => {
-        console.log(p.links);
-    });
+    let sankeyElement = $state<SVGSVGElement | null>(null);
 
     function SankeyChart() {
+        if (!sankeyElement) return null;
+
         // @ts-ignore
         let format: (value: number) => string =
             typeof p.format === "string"
@@ -120,7 +120,8 @@
         const uid = `O-${Math.random().toString(16).slice(2)}`;
 
         const svg = d3
-            .select("#sankey")
+            .select(sankeyElement)
+            .call((selection) => selection.selectAll("*").remove())
             .attr("viewBox", [0, 0, o.width, o.height])
             .attr("style", "max-width: 100%; height: auto; height: intrinsic;");
 
@@ -258,7 +259,7 @@
         <h3 >This month seems to be empty</h3>
     </div>
 {:else}
-    <svg id="sankey" style={p.style}></svg>
+    <svg bind:this={sankeyElement} style={p.style}></svg>
 {/if}
 
 <style>

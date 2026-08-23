@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into household_members (household_id,user_id,share_basis_points) values ($1,$2,5000)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e9784ef4d987f9f9bb7c07afe0a6cd30460ea48434d0614c8ff4b66b24e8c95a"
+}

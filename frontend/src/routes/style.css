@@ -1,5 +1,7 @@
 body {
     font-family: "Recursive";
+    margin: 0;
+    padding: 0;
 }
 h1 {
     font-weight: 900;

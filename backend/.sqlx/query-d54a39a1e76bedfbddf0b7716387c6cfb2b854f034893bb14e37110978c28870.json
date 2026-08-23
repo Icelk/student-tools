@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into household_invites (token_hash, household_id, invited_email, invited_by, expires_at) values ($1,$2,$3,$4,now()+interval '7 days') on conflict (household_id, invited_email) do update set token_hash=excluded.token_hash, invited_by=excluded.invited_by, expires_at=excluded.expires_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d54a39a1e76bedfbddf0b7716387c6cfb2b854f034893bb14e37110978c28870"
+}

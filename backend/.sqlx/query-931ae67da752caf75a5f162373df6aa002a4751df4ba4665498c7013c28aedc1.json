@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update items set amount_ore=$3, category=$4, comment=$5, is_recurring=$6, is_mutual=$7, household_id=$8, transaction_date=$9, updated_at=now() where id=$1 and owner_id=$2 returning kind",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "TextArray",
+        "Text",
+        "Bool",
+        "Bool",
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "931ae67da752caf75a5f162373df6aa002a4751df4ba4665498c7013c28aedc1"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from budget_months where user_id=$1 and month=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "09c3b18f38abfb2afd9f0c2405d3aa169644dc19689e3a51612482d1548cc119"
+}

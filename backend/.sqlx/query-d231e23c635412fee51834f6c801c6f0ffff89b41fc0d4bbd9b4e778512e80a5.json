@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into items(id,owner_id,kind,amount_ore,category,comment,is_recurring,is_mutual,transaction_date,settlement_transfer_id) values($1,$2,'expense',$3,$4,$5,false,false,$6,$7),($8,$9,'income',$3,$10,$11,false,false,$6,$7)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "TextArray",
+        "Text",
+        "Date",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d231e23c635412fee51834f6c801c6f0ffff89b41fc0d4bbd9b4e778512e80a5"
+}

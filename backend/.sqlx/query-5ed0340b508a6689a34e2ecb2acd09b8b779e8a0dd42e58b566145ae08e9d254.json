@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from login_tokens where token_hash=$1 and purpose=$2 and expires_at>now() returning email",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5ed0340b508a6689a34e2ecb2acd09b8b779e8a0dd42e58b566145ae08e9d254"
+}

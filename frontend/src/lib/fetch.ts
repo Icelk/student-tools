@@ -1,11 +1,32 @@
-export const API_BASE_URL = "/budget/";
-export const BASE_URL = import.meta.env.DEV ? "/" : API_BASE_URL;
-export function backendFetch(
-    url: string,
-    init?: RequestInit,
-): Promise<Response> {
-    let base = location.hostname === "localhost" && false
-        ? `http://localhost:8080${API_BASE_URL}`
-        : API_BASE_URL;
-    return fetch(`${base}${url}`, init);
+import createClient from "openapi-fetch";
+import type { paths } from "$lib/api/schema";
+import { base } from "$app/paths";
+
+export const BASE_URL = `${base}/`;
+export function appPath(path = ""): string {
+    return `${BASE_URL}${path.replace(/^\/+/, "")}`;
+}
+
+export const api = createClient<paths>({
+    baseUrl: `${base}/api/v1`,
+    credentials: "same-origin",
+});
+
+api.use({
+    onResponse({ response }) {
+        if (
+            response.status === 401 &&
+            !window.location.pathname.startsWith(appPath("login/"))
+        ) {
+            window.location.replace(appPath("login/"));
+        }
+        return response;
+    },
+});
+
+export function errorMessage(error: unknown): string {
+    if (error && typeof error === "object" && "message" in error) {
+        return String(error.message);
+    }
+    return "Request failed.";
 }

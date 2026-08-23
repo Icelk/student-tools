@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into login_tokens(token_hash,email,purpose,expires_at) values($1,$2,$3,now()+interval '15 minutes')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff3153afd1f9b21c635c298f52f77a45cf014231c9a11a658afc857060de2b30"
+}

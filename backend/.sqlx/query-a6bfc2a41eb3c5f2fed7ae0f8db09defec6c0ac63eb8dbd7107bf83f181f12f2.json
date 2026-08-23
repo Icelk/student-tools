@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from items where owner_id = $1 and transaction_date >= $2 and transaction_date < $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a6bfc2a41eb3c5f2fed7ae0f8db09defec6c0ac63eb8dbd7107bf83f181f12f2"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "delete from settlement_transfers where id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6d2a56f2ac9cdcecf35dcde8e799a1c270517c7d19a691ac9babaad2d0b18705"
+}

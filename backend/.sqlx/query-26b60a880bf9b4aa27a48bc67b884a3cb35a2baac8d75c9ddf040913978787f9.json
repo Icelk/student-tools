@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select coalesce(sum(case when payer_id=$2 then -amount_ore when recipient_id=$2 then amount_ore else 0 end),0)::bigint as \"adjustment!\"\n         from settlement_transfers\n         where household_id=$1 and month=$3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "adjustment!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "26b60a880bf9b4aa27a48bc67b884a3cb35a2baac8d75c9ddf040913978787f9"
+}

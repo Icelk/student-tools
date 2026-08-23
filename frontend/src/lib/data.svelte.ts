@@ -1,175 +1,159 @@
+import type { components } from "$lib/api/schema";
 import type { Data, DataEntry } from "./convert";
-// import { toNull } from "./convert"
-import { backendFetch } from "./fetch";
+import { api, errorMessage } from "./fetch";
 import { footerState } from "./footer.svelte";
 
+type ApiMonth = components["schemas"]["Month"];
+type ApiItem = components["schemas"]["Item"];
 type BackendPeriod = {
     incomes: Data;
     expenses: Data;
     date: string;
+    persisted: boolean;
+    suggestions: components["schemas"]["CategorySuggestion"][];
 };
 
 export const data: {
     promise: Promise<BackendPeriod>;
-    data: null | BackendPeriod;
+    data: BackendPeriod | null;
 } = $state({
     promise: new Promise(() => {}),
     data: null,
 });
 
-export function updateId(id: string) {
-    const find = <T>(d: Data, id: string, tag: T): [DataEntry, T] | void => {
-        const v = d.find((entry) => entry.id === id);
-        if (v) return [v, tag];
+function fromApi(item: ApiItem): DataEntry {
+    return {
+        id: item.id,
+        amount: item.amount,
+        comment: item.comment,
+        category: item.category,
+        flags: new Set([
+            ...(item.recurring ? ["repeat"] : []),
+            ...(item.mutual ? ["mutual"] : []),
+        ]),
+        transactionDate: item.transaction_date,
+        preview: item.preview,
+        canEdit: item.can_edit,
+        ownerName: item.owner_name,
     };
+}
 
-    const [d, from] = (find(data.data!.incomes, id, "Incomes") ??
-        find(data.data!.expenses, id, "Expenses"))!;
-    console.log(d);
-    backendFetch(`items?date=${data.data!.date}`, {
-        method: "PATCH",
-        body: `${id}\n${d.amount}\n${
-            Array.from(d.flags)
-                .filter((flag) => flag.trim().length > 0)
-                .join(",")
-        }\n${
-            from + "\0" + d.category.join("\0").replace(" ", "_")
-        }\n${d.comment}`,
-    });
+function fromMonth(month: ApiMonth): BackendPeriod {
+    const result: BackendPeriod = {
+        incomes: month.items.filter((item) => item.kind === "income").map(
+            fromApi,
+        ),
+        expenses: month.items.filter((item) => item.kind === "expense").map(
+            fromApi,
+        ),
+        date: `${month.year}-${String(month.month).padStart(2, "0")}`,
+        persisted: month.persisted,
+        suggestions: month.suggestions,
+    };
+    data.data = result;
+    return result;
 }
-export function deleteId(id: string) {
-    backendFetch(`items?date=${data.data!.date}`, {
-        method: "DELETE",
-        body: `${id}`,
+
+export async function updateId(id: string) {
+    const entry = [
+        ...(data.data?.incomes ?? []),
+        ...(data.data?.expenses ?? []),
+    ].find((item) => item.id === id);
+    if (!entry || entry.preview || !entry.canEdit) return;
+    const { error } = await api.PATCH("/items/{id}", {
+        params: { path: { id } },
+        body: {
+            amount: entry.amount,
+            category: entry.category,
+            comment: entry.comment,
+            recurring: entry.flags.has("repeat"),
+            mutual: entry.flags.has("mutual"),
+            transaction_date: entry.transactionDate,
+        },
     });
+    if (error) throw new Error(errorMessage(error));
 }
-export function postEntry(
-    d: { category: string[]; amount: number; comment: string },
+
+export async function deleteId(id: string) {
+    const { error } = await api.DELETE("/items/{id}", {
+        params: { path: { id } },
+    });
+    if (error) throw new Error(errorMessage(error));
+}
+
+export async function postEntry(
+    entry: { category: string[]; amount: number; comment: string },
     date: string,
 ) {
-    backendFetch(`items?date=${date}`, {
-        method: "POST",
-        body: `${
-            d.category.join("\0").replace(" ", "_")
-        }\n${d.amount}\n${d.comment}`,
-    }).then(async (response) => {
-        if (!response.ok) {
-            alert("couldn't add item");
-            console.error(response.headers.get("reason"), response);
-            return;
-        }
-        const id = await response.text();
-        const list = d.category[0] === "Expenses"
-            ? data.data!.expenses
-            : data.data!.incomes;
-        list.push({
-            id,
-            category: d.category.slice(1),
-            amount: d.amount,
-            comment: d.comment,
-            flags: new Set(),
-        });
+    const [year, month] = date.split("-").map(Number);
+    const now = new Date();
+    const day = now.getFullYear() === year && now.getMonth() + 1 === month
+        ? now.getDate()
+        : 1;
+    const mutual = entry.comment.startsWith("m ");
+    const comment = mutual ? entry.comment.slice(2).trim() : entry.comment;
+    const { error } = await api.POST("/items", {
+        body: {
+            kind: entry.category[0] === "Incomes" ? "income" : "expense",
+            amount: entry.amount,
+            category: entry.category.slice(1),
+            comment,
+            recurring: false,
+            mutual,
+            transaction_date: `${year}-${String(month).padStart(2, "0")}-${
+                String(day).padStart(2, "0")
+            }`,
+        },
     });
+    if (error) throw new Error(errorMessage(error));
+    await fetchData();
 }
 
-function setPromise(p: Promise<Response>, date: string) {
+export function fetchData(
+    year = footerState.year,
+    month = footerState.month,
+) {
     data.data = null;
     data.promise = (async () => {
-        let response = await p;
-        let text = await response.text();
-        let lines = text.split("\n");
-        let incomes: Data = [],
-            expenses: Data = [];
-        let afterMail = false;
-        lines.forEach((line) => {
-            if (line === "") {
-                afterMail = true;
-                return;
-            }
-            if (!afterMail) return;
-            let [id, amount, flags, category, ...comments] = line.split(" ");
-            const comment = comments.join(" ");
-            let entry: DataEntry = {
-                id,
-                amount: +amount,
-                flags: new Set(flags.split(",")),
-                category: category.replace("_", " ").split("\0").slice(1),
-                comment,
-            };
-            if (category.startsWith("Incomes") || category.startsWith("income")) {
-                incomes.push(entry);
-            } else {
-                expenses.push(entry);
-            }
+        const response = await api.GET("/months/{year}/{month}", {
+            params: { path: { year, month } },
         });
-
-        let result = { incomes, expenses, date };
-        data.data = result;
-        console.log(result);
-        return result;
+        if (response.error) {
+            throw new Error(errorMessage(response.error));
+        }
+        return fromMonth(response.data);
     })();
+    return data.promise;
 }
-export function fetchData() {
-    const year = footerState.year;
-    const month = footerState.month;
-    setPromise(backendFetch(`items?date=${year}-${month}`), `${year}-${month}`);
+
+export async function importDefaultSuggestions() {
+    const { data: month, error } = await api.POST(
+        "/months/{year}/{month}/template",
+        {
+            params: {
+                path: { year: footerState.year, month: footerState.month },
+            },
+        },
+    );
+    if (error) throw new Error(errorMessage(error));
+    return fromMonth(month);
 }
+
+export async function resetMonth() {
+    const { error } = await api.DELETE("/months/{year}/{month}", {
+        params: { path: { year: footerState.year, month: footerState.month } },
+    });
+    if (error) throw new Error(errorMessage(error));
+    return fetchData();
+}
+
 export function setTestData() {
     data.data = {
-        incomes: [
-            {
-                id: "1",
-                comment: "",
-                flags: new Set(),
-                category: ["CSN bidrag"],
-                amount: 5000,
-            },
-            {
-                id: "2",
-                comment: "",
-                flags: new Set(),
-                category: ["CSN lån"],
-                amount: 8000,
-            },
-            {
-                id: "3",
-                comment: "",
-                flags: new Set(),
-                category: ["Lön"],
-                amount: 8000,
-            },
-        ],
-        expenses: [
-            {
-                id: "4",
-                comment: "",
-                flags: new Set(),
-                category: ["Boende", "Person 1"],
-                amount: 3250,
-            },
-            {
-                id: "5",
-                comment: "",
-                flags: new Set(),
-                category: ["Boende", "Person 2"],
-                amount: 3250,
-            },
-            {
-                id: "6",
-                comment: "",
-                flags: new Set(),
-                category: ["Mat"],
-                amount: 3000,
-            },
-            {
-                id: "7",
-                comment: "",
-                flags: new Set(),
-                category: ["Mat"],
-                amount: 1000,
-            },
-        ],
+        incomes: [],
+        expenses: [],
         date: "2025-03",
+        persisted: true,
+        suggestions: [],
     };
     data.promise = Promise.resolve(data.data);
 }

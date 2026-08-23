@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into month_category_suggestions(user_id,month,kind,path)\n             select user_id,$2,kind,path\n             from month_category_suggestions\n             where user_id=$1 and month=$3\n             on conflict do nothing",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b2c2aba2b2a1a349eef81f1086421f17716eb6af1b652810e1f0de7330b5195"
+}
