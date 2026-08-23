@@ -5,7 +5,6 @@ edition = "2024"
 
 [dependencies]
 blake3 = "1.8.2"
-bincode = "2.0.1"
 color-eyre = "0.6.5"
 dotenvy = "0.15.7"
 lettre = { version = "0.11.22", default-features = false, features = ["builder", "pool", "ring", "smtp-transport", "tokio1-rustls", "webpki-roots"] }
@@ -21,6 +20,4 @@ tokio = { version = "1.52.1", features = ["macros", "rt-multi-thread", "signal"]
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 uuid = { version = "1.23.1", features = ["v4", "serde"] }
-
-[dev-dependencies]
-tempfile = "3.23.0"
+url = "2.5.8"

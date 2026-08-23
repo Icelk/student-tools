@@ -4,3 +4,5 @@ budget-data
 
 *.secret
 budget-accounts
+
+.env

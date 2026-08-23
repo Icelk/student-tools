@@ -3,7 +3,6 @@
 mod api;
 mod context;
 mod error;
-pub mod importer;
 mod models;
 
 use std::sync::Arc;
@@ -25,8 +24,9 @@ struct FrontendAssets;
 /// Builds the standalone HTTP endpoint and runs database migrations.
 pub async fn get_endpoint() -> color_eyre::Result<impl Endpoint> {
     let context = Arc::new(Context::new().await?);
-    let allowed_origin = context.config.public_base_url.clone();
+    let allowed_origin = context.config.public_origin.clone();
     let api_path = format!("{}/api/v1", context.config.base_path);
+    let public_api_path = format!("{}/api/v1", context.config.public_base_path);
     let frontend_path = if context.config.base_path.is_empty() {
         "/".to_owned()
     } else {
@@ -39,7 +39,7 @@ pub async fn get_endpoint() -> color_eyre::Result<impl Endpoint> {
         "Budget Planner API",
         env!("CARGO_PKG_VERSION"),
     )
-    .server(api_path.clone());
+    .server(public_api_path);
     let docs = api.swagger_ui();
     let spec = api.spec_endpoint();
 
@@ -60,13 +60,16 @@ pub async fn get_endpoint() -> color_eyre::Result<impl Endpoint> {
         )
         .nest(format!("{api_path}/docs"), docs)
         .nest(format!("{api_path}/openapi.json"), spec)
-        .nest(frontend_path, EmbeddedFilesEndpoint::<FrontendAssets>::new())
+        .nest(
+            frontend_path,
+            EmbeddedFilesEndpoint::<FrontendAssets>::new(),
+        )
         .with(cors))
 }
 
 pub fn openapi_spec() -> color_eyre::Result<String> {
     let context = Arc::new(Context::for_openapi()?);
-    let api_path = format!("{}/api/v1", context.config.base_path);
+    let api_path = format!("{}/api/v1", context.config.public_base_path);
     let api = OpenApiService::new(
         api::Api { context },
         "Budget Planner API",

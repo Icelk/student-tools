@@ -9,6 +9,7 @@
     import type { components } from "$lib/api/schema";
     import toast from "svelte-french-toast";
     import { onMount } from "svelte";
+    import qrcode from "qrcode-generator";
 
     // setTestData();
     const { middle, links } = $derived(
@@ -22,6 +23,7 @@
     let settlement = $state<components["schemas"]["Settlement"] | null>(null);
     let pendingSettlement = $state<string | null>(null);
     let recordingSettlement = $state(false);
+    let swishQrCode = $state<string | null>(null);
     const selectedPeriod = $derived(`${footerState.year}-${footerState.month}`);
     const pendingStorageKey = "budget-pending-swish-settlement";
 
@@ -54,8 +56,24 @@
         sessionStorage.setItem(pendingStorageKey, selectedPeriod);
     }
 
+    function openSwish(event: MouseEvent, url: string) {
+        beginSwishPayment();
+        if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+
+        event.preventDefault();
+        try {
+            const code = qrcode(0, "M");
+            code.addData(url);
+            code.make();
+            swishQrCode = code.createDataURL(6, 12);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not create Swish QR code.");
+        }
+    }
+
     function clearPendingSettlement() {
         pendingSettlement = null;
+        swishQrCode = null;
         sessionStorage.removeItem(pendingStorageKey);
     }
 
@@ -113,7 +131,10 @@
             {#if settlement}
                 {#if settlement.amount > 0}
                     <p class="settlement">You owe {settlement.recipient_name} {settlement.amount.toFixed(2)} SEK.
-                        {#if settlement.swish_url}<a href={settlement.swish_url} onclick={beginSwishPayment}>Pay with Swish</a>{/if}
+                        {#if settlement.swish_url}
+                            {@const swishUrl = settlement.swish_url}
+                            <a href={swishUrl} onclick={(event) => openSwish(event, swishUrl)}>Pay with Swish</a>
+                        {/if}
                     </p>
                     {#if pendingSettlement === selectedPeriod}
                         <div class="settlement-confirmation">
@@ -165,6 +186,20 @@
     <CategorySearch close={() => (addOpen = false)} />
 {/if}
 
+{#if swishQrCode}
+    <div class="qr-layer">
+        <button class="qr-backdrop" aria-label="Close Swish QR code" onclick={() => (swishQrCode = null)}></button>
+        <dialog open class="qr-dialog" aria-labelledby="swish-qr-title">
+            <button class="qr-close" aria-label="Close" onclick={() => (swishQrCode = null)}>×</button>
+            <h2 id="swish-qr-title">Pay with Swish</h2>
+            <p>Scan this code with the Swish app on your phone.</p>
+            <img src={swishQrCode} alt="Swish payment QR code" width="320" height="320" />
+        </dialog>
+    </div>
+{/if}
+
+<svelte:window onkeydown={(event) => event.key === "Escape" && (swishQrCode = null)} />
+
 <style>
     #add {
         position: absolute;
@@ -195,5 +230,47 @@
         padding: 0.8rem;
         border-radius: 0.6rem;
         background: #dfdfdf;
+    }
+    .qr-layer, .qr-backdrop {
+        position: fixed;
+        inset: 0;
+    }
+    .qr-layer {
+        z-index: 20;
+        display: grid;
+        place-items: center;
+        padding: 1rem;
+    }
+    .qr-backdrop {
+        border: 0;
+        background: #0008;
+    }
+    .qr-dialog {
+        position: relative;
+        z-index: 1;
+        width: min(24rem, 90vw);
+        padding: 1.25rem;
+        border-radius: 0.8rem;
+        background: white;
+        color: #222;
+        text-align: center;
+        box-sizing: border-box;
+        border: 0;
+        margin: 0;
+    }
+    .qr-dialog img {
+        display: block;
+        width: min(320px, 100%);
+        height: auto;
+        margin: 1rem auto 0;
+    }
+    .qr-close {
+        position: absolute;
+        top: 0.4rem;
+        right: 0.6rem;
+        border: 0;
+        background: none;
+        font-size: 1.8rem;
+        cursor: pointer;
     }
 </style>

@@ -7,12 +7,17 @@ use lettre::{AsyncSmtpTransport, Tokio1Executor};
 use sqlx::migrate::MigrateDatabase;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Postgres};
+use url::Url;
 
 #[derive(Clone, Debug)]
 pub struct Config {
+    /// Path received by Poem after reverse-proxy rewriting.
     pub base_path: String,
+    /// Externally visible application URL, without a trailing slash.
     pub public_base_url: String,
-    pub frontend_url: String,
+    /// Externally visible application path.
+    pub public_base_path: String,
+    pub public_origin: String,
     pub cookie_secure: bool,
     pub session_days: i64,
 }
@@ -94,16 +99,15 @@ impl Context {
         };
 
         let base_path = normalize_base_path(&env::var("BASE_PATH").unwrap_or_default())?;
+        let (public_base_url, public_origin, public_base_path) =
+            resolve_public_location(env::var("PUBLIC_BASE_URL").ok(), &base_path)?;
         Ok(Self {
             db,
             email_sender,
             config: Config {
-                public_base_url: env::var("PUBLIC_BASE_URL")
-                    .unwrap_or_else(|_| format!("http://localhost:5173{base_path}"))
-                    .trim_end_matches('/')
-                    .to_owned(),
-                frontend_url: env::var("FRONTEND_URL")
-                    .unwrap_or_else(|_| format!("{base_path}/")),
+                public_base_url,
+                public_origin,
+                public_base_path,
                 base_path,
                 cookie_secure: env::var("COOKIE_SECURE").map_or(true, |v| v != "false"),
                 session_days: env::var("SESSION_DAYS")
@@ -117,18 +121,44 @@ impl Context {
     pub fn for_openapi() -> color_eyre::Result<Self> {
         let db = PgPoolOptions::new().connect_lazy("postgres://localhost/budget")?;
         let base_path = normalize_base_path(&env::var("BASE_PATH").unwrap_or_default())?;
+        let (public_base_url, public_origin, public_base_path) =
+            resolve_public_location(env::var("PUBLIC_BASE_URL").ok(), &base_path)?;
         Ok(Self {
             db,
             email_sender: None,
             config: Config {
-                public_base_url: format!("http://localhost:5173{base_path}"),
-                frontend_url: format!("{base_path}/"),
+                public_base_url,
+                public_origin,
+                public_base_path,
                 base_path,
                 cookie_secure: false,
                 session_days: 30,
             },
         })
     }
+}
+
+fn resolve_public_location(
+    public_base_url: Option<String>,
+    fallback_base_path: &str,
+) -> color_eyre::Result<(String, String, String)> {
+    let public_base_url =
+        public_base_url.unwrap_or_else(|| format!("http://localhost:5173{fallback_base_path}"));
+    let url = Url::parse(public_base_url.trim())
+        .wrap_err("PUBLIC_BASE_URL must be an absolute HTTP(S) URL")?;
+    if !matches!(url.scheme(), "http" | "https") || url.host().is_none() {
+        return Err(eyre!("PUBLIC_BASE_URL must be an absolute HTTP(S) URL"));
+    }
+    if url.query().is_some() || url.fragment().is_some() {
+        return Err(eyre!(
+            "PUBLIC_BASE_URL must not contain a query or fragment"
+        ));
+    }
+
+    let public_base_path = normalize_base_path(url.path())?;
+    let public_origin = url.origin().ascii_serialization();
+    let public_base_url = format!("{public_origin}{public_base_path}");
+    Ok((public_base_url, public_origin, public_base_path))
 }
 
 fn normalize_base_path(value: &str) -> color_eyre::Result<String> {
@@ -139,5 +169,33 @@ fn normalize_base_path(value: &str) -> color_eyre::Result<String> {
     if value.contains(['?', '#']) {
         return Err(eyre!("BASE_PATH must contain only URL path segments"));
     }
-    Ok(format!("/{}", value.trim_matches('/')))
+    let value = value.trim_matches('/');
+    if value.is_empty() {
+        Ok(String::new())
+    } else {
+        Ok(format!("/{value}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_url_with_path_is_split_and_canonicalized() {
+        let (base_url, origin, path) =
+            resolve_public_location(Some("https://icelk.dev/budget/".into()), "")
+                .expect("valid public URL");
+        assert_eq!(base_url, "https://icelk.dev/budget");
+        assert_eq!(origin, "https://icelk.dev");
+        assert_eq!(path, "/budget");
+    }
+
+    #[test]
+    fn internal_and_public_paths_are_independent() {
+        let (_, _, public_path) =
+            resolve_public_location(Some("https://icelk.dev/budget/".into()), "/internal")
+                .expect("valid public URL");
+        assert_eq!(public_path, "/budget");
+    }
 }

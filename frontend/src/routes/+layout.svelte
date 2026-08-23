@@ -37,10 +37,7 @@
         "December",
     ];
     const currentMonth = date.getMonth();
-    const goToEdit = $derived(
-        location.pathname === `${BASE_URL}index.html` ||
-            location.pathname === BASE_URL,
-    );
+    const goToEdit = $derived($page.route.id === "/");
 
     /** @type {string | undefined} */
     let loadedPeriod;

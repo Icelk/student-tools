@@ -217,11 +217,11 @@ impl Api {
             &raw_session,
             self.context.config.session_days,
             self.context.config.cookie_secure,
-            &self.context.config.base_path,
+            &self.context.config.public_base_path,
         );
         Ok(Response::new(VerifyResponse::LoggedIn(
             PlainText("Login successful.".into()),
-            self.context.config.frontend_url.clone(),
+            format!("{}/", self.context.config.public_base_path),
             cookie,
         ))
         .status(StatusCode::SEE_OTHER))
@@ -242,7 +242,7 @@ impl Api {
             "set-cookie",
             expired_session_cookie(
                 self.context.config.cookie_secure,
-                &self.context.config.base_path,
+                &self.context.config.public_base_path,
             ),
         ))
     }
@@ -299,7 +299,7 @@ impl Api {
             "set-cookie",
             expired_session_cookie(
                 self.context.config.cookie_secure,
-                &self.context.config.base_path,
+                &self.context.config.public_base_path,
             ),
         ))
     }
@@ -558,7 +558,7 @@ impl Api {
             .execute(&mut *tx).await?;
         tx.commit().await?;
         let link = format!(
-            "{}?household-invite={token}",
+            "{}/?household-invite={token}",
             self.context.config.public_base_url
         );
         self.send_email(&email, "Budget household invitation", &format!("You have been invited to share a budget. Log in, then open this link to accept:\n\n{link}")).await?;
@@ -1162,8 +1162,8 @@ mod tests {
     }
     #[test]
     fn session_cookie_is_persistent() {
-        let cookie = Cookie::parse(session_cookie("token", 30, false, "/budget"))
-            .expect("valid cookie");
+        let cookie =
+            Cookie::parse(session_cookie("token", 30, false, "/budget")).expect("valid cookie");
         assert_eq!(cookie.value_str(), "token");
         assert_eq!(cookie.path(), Some("/budget/"));
         assert_eq!(cookie.max_age(), Some(StdDuration::from_secs(30 * 86_400)));
