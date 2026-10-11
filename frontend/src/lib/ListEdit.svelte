@@ -12,6 +12,9 @@
     }: {
         entries: {
             name: string;
+            readOnly?: boolean;
+            ownerName?: string;
+            preview?: boolean;
             id: string;
             editables: Map<string, boolean | number | string>;
         }[];
@@ -42,11 +45,13 @@
             <tr>
                 <td>
                     {entry.name}
+                    {#if entry.readOnly}<small>{entry.preview ? "Copies when you add the first item" : entry.ownerName}</small>{/if}
                 </td>
                 {#each Object.entries(editables) as [id, data] (id)}
                     {#if data.kind === "number"}
                         <td>
                             <input
+                                disabled={entry.readOnly}
                                 type="number"
                                 inputmode="decimal"
                                 class="number-input"
@@ -69,6 +74,7 @@
                     {:else if data.kind === "string" || data.kind === "date"}
                         <td>
                             <input
+                                disabled={entry.readOnly}
                                 type={data.kind}
                                 class={data.kind === "date"
                                     ? "text-input date-input"
@@ -88,6 +94,7 @@
                         <td>
                             <div class="td-checkbox">
                                 <input
+                                disabled={entry.readOnly}
                                     type="checkbox"
                                     name={data.displayName ?? id}
                                     checked={!!(
@@ -106,6 +113,7 @@
                 {/each}
                 <td>
                     <button
+                        disabled={entry.readOnly}
                         class="delete"
                         aria-label="remove"
                         onclick={() => onDelete(entry.id)}
@@ -190,6 +198,8 @@ width:100%;
         display: flex;
         justify-content: center;
     }
+    small { display: block; opacity: 0.7; }
+    .delete:disabled { visibility: hidden; }
     .delete svg {
         height: 1.8em;
         margin-top: -2px;

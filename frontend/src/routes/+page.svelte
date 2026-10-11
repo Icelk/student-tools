@@ -2,7 +2,7 @@
     import Sankey from "$lib/Sankey.svelte";
     import CategorySearch from "$lib/CategorySearch.svelte";
     import { toSankey } from "$lib/convert";
-    import { data as monthData, fetchData, importDefaultSuggestions } from "$lib/data.svelte";
+    import { data as monthData, fetchData, importDefaultSuggestions, visibleItems } from "$lib/data.svelte";
     import { footerState } from "$lib/footer.svelte";
     import * as d3 from "d3";
     import { api, errorMessage } from "$lib/fetch";
@@ -14,7 +14,7 @@
     // setTestData();
     const { middle, links } = $derived(
         monthData?.data?.incomes && monthData?.data?.expenses
-            ? toSankey(monthData.data!.incomes, monthData.data!.expenses)
+            ? toSankey(visibleItems(monthData.data!.incomes), visibleItems(monthData.data!.expenses))
             : ({ middle: [], links: [] } as any),
     );
 

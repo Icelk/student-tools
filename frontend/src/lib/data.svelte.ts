@@ -157,3 +157,7 @@ export function setTestData() {
     };
     data.promise = Promise.resolve(data.data);
 }
+
+export function visibleItems(items: Data = []): Data {
+    return items.filter((item) => footerState.showMutual || !item.flags.has("mutual"));
+}

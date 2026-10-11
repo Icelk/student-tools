@@ -13,6 +13,7 @@
         deleteId,
         importDefaultSuggestions,
         updateId,
+        visibleItems,
     } from "$lib/data.svelte";
     import * as d3 from "d3";
     import toast from "svelte-french-toast";
@@ -27,12 +28,12 @@
     const { data, middle, links } = $derived({
         data: monthData.data!,
         ...toSankey(
-            monthData.data?.incomes || [],
-            monthData.data?.expenses || [],
+            visibleItems(monthData.data?.incomes),
+            visibleItems(monthData.data?.expenses),
         ),
     });
-    const expenses = $derived(toEditList(data?.expenses.filter((item) => item.canEdit && !item.preview)).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
-    const incomes = $derived(toEditList(data?.incomes.filter((item) => item.canEdit && !item.preview)).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
+    const expenses = $derived(toEditList(visibleItems(data?.expenses)).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
+    const incomes = $derived(toEditList(visibleItems(data?.incomes)).sort((a, b) => +b.editables.get("value")! - +a.editables.get("value")!));
 </script>
 
 <div style="display: flex; align-items: center; flex-direction: column;">
@@ -158,6 +159,22 @@
                                 flags.add("repeat");
                             } else {
                                 flags.delete("repeat");
+                            }
+                            v.flags = new Set(flags);
+                            updateId(id);
+                        },
+                    },
+                    mutual: {
+                        value: false,
+                        kind: "bool",
+                        displayName: "Mutual",
+                        onChange: (id, b) => {
+                            const v = getIdx(data.incomes, id);
+                            const flags = v.flags;
+                            if (b) {
+                                flags.add("mutual");
+                            } else {
+                                flags.delete("mutual");
                             }
                             v.flags = new Set(flags);
                             updateId(id);

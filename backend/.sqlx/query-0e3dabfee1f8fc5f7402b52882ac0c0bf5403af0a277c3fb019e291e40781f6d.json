@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select distinct on (i.owner_id,i.kind,i.category) i.id,i.owner_id,coalesce(u.display_name,u.email) as \"owner_name!\",i.kind,i.amount_ore,i.category,i.comment,i.is_recurring,i.is_mutual,$2::date as \"transaction_date!\" from items i join users u on u.id=i.owner_id where (i.owner_id=$1 or i.household_id in(select household_id from household_members where user_id=$1)) and i.transaction_date<$2 and i.is_recurring order by i.owner_id,i.kind,i.category,i.transaction_date desc,i.updated_at desc",
+  "query": "select i.id,i.owner_id,coalesce(u.display_name,u.email) as \"owner_name!\",i.kind,i.amount_ore,i.category,i.comment,i.is_recurring,i.is_mutual,$2::date as \"transaction_date!\" from items i join users u on u.id=i.owner_id where i.owner_id=$1 and i.transaction_date >= $3 and i.transaction_date<$2 and i.is_recurring order by i.transaction_date,i.created_at",
   "describe": {
     "columns": [
       {
@@ -57,6 +57,7 @@
     "parameters": {
       "Left": [
         "Uuid",
+        "Date",
         "Date"
       ]
     },
@@ -73,5 +74,5 @@
       null
     ]
   },
-  "hash": "7000ad5efaae8428a94e845178bc92541eb9d9fad18d0e7051b34ad0203b5ce2"
+  "hash": "0e3dabfee1f8fc5f7402b52882ac0c0bf5403af0a277c3fb019e291e40781f6d"
 }

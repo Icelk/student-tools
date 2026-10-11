@@ -46,7 +46,10 @@
         const year = footerState.year;
         const month = footerState.month;
         const period = `${year}-${month}`;
-        if ($page.url.pathname !== appPath("login/") && loadedPeriod !== period) {
+        if (
+            $page.url.pathname !== appPath("login/") &&
+            loadedPeriod !== period
+        ) {
             loadedPeriod = period;
             untrack(() => fetchData(year, month));
         }
@@ -87,7 +90,7 @@
 
 <div bind:clientHeight={footerState.height} class="footer">
     <div
-        style="width: min(70ch, 100%); display: flex; justify-content: space-between;"
+        style="width: min(70ch, 100%); display: flex; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;"
     >
         <div>
             <select name="year" id="select-year" bind:value={footerState.year}>
@@ -112,8 +115,11 @@
             </select>
         </div>
         <div>
-            <button
-                onclick={() => goto(goToEdit ? appPath("edit/") : BASE_URL)}
+            <label style="display: flex; align-items: center; gap: 0.2rem; margin: 0 0.4rem;">
+                <input type="checkbox" bind:checked={footerState.showMutual} />
+                Mutual
+            </label>
+            <button onclick={() => goto(goToEdit ? appPath("edit/") : BASE_URL)}
                 >{goToEdit ? "Edit" : "View"}</button
             ><span style="width: 0.5em; display: inline-block;"></span><button
                 class="account"

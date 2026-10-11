@@ -326,15 +326,12 @@ impl Api {
         .fetch_one(&self.context.db)
         .await?;
         if !persisted {
-            for preview in self.preview_items(session.id, start).await? {
-                if !rows.iter().any(|(row, _)| {
-                    row.owner_id == preview.owner_id
-                        && row.kind == preview.kind
-                        && row.category == preview.category
-                }) {
-                    rows.push((preview, true));
-                }
-            }
+            rows.extend(
+                self.preview_items(session.id, start)
+                    .await?
+                    .into_iter()
+                    .map(|row| (row, true)),
+            );
         }
         let suggestions = self.category_suggestions(session.id, start).await?;
         Ok(Json(Month {
@@ -419,15 +416,35 @@ impl Api {
             None
         };
         let id = Uuid::new_v4();
-        sqlx::query!("insert into items (id, owner_id, household_id, kind, amount_ore, category, comment, is_recurring, is_mutual, transaction_date) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", id, session.id, household_id, input.kind.as_str(), sek_to_ore(input.amount)?, &input.category, comment, input.recurring, mutual, date).execute(&self.context.db).await?;
         let month_start = date.replace_day(1).map_err(ApiError::internal)?;
-        sqlx::query!(
+        let previous = previous_month(month_start)?;
+        let mut tx = self.context.db.begin().await?;
+        let initialized = sqlx::query!(
             "insert into budget_months(user_id,month) values($1,$2) on conflict do nothing",
             session.id,
             month_start
         )
-        .execute(&self.context.db)
-        .await?;
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+            > 0;
+        if initialized {
+            sqlx::query!(
+                "insert into items (id,owner_id,household_id,kind,amount_ore,category,comment,is_recurring,is_mutual,transaction_date)
+                 select gen_random_uuid(),owner_id,
+                        case when is_mutual then (select household_id from household_members where user_id=$1) else null end,
+                        kind,amount_ore,category,comment,true,
+                        is_mutual and exists(select 1 from household_members where user_id=$1),$2
+                 from items where owner_id=$1 and transaction_date >= $3 and transaction_date < $2 and is_recurring",
+                session.id,
+                month_start,
+                previous
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        sqlx::query!("insert into items (id, owner_id, household_id, kind, amount_ore, category, comment, is_recurring, is_mutual, transaction_date) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", id, session.id, household_id, input.kind.as_str(), sek_to_ore(input.amount)?, &input.category, comment, input.recurring, mutual, date).execute(&mut *tx).await?;
+        tx.commit().await?;
         self.upsert_category(session.id, input.kind, &input.category, date)
             .await?;
         Ok(Json(self.item_by_id(session.id, id).await?))
@@ -906,7 +923,7 @@ impl Api {
         Ok(sqlx::query_as!(ItemRow, "select i.id,i.owner_id,coalesce(u.display_name,u.email) as \"owner_name!\",i.kind,i.amount_ore,i.category,i.comment,i.is_recurring,i.is_mutual,i.transaction_date from items i join users u on u.id=i.owner_id where i.transaction_date >= $2 and i.transaction_date < $3 and (i.owner_id=$1 or i.household_id in(select household_id from household_members where user_id=$1)) order by i.transaction_date,i.created_at", user_id, start, end).fetch_all(&self.context.db).await?)
     }
     async fn preview_items(&self, user_id: Uuid, start: Date) -> ApiResult<Vec<ItemRow>> {
-        Ok(sqlx::query_as!(ItemRow, "select distinct on (i.owner_id,i.kind,i.category) i.id,i.owner_id,coalesce(u.display_name,u.email) as \"owner_name!\",i.kind,i.amount_ore,i.category,i.comment,i.is_recurring,i.is_mutual,$2::date as \"transaction_date!\" from items i join users u on u.id=i.owner_id where (i.owner_id=$1 or i.household_id in(select household_id from household_members where user_id=$1)) and i.transaction_date<$2 and i.is_recurring order by i.owner_id,i.kind,i.category,i.transaction_date desc,i.updated_at desc", user_id, start).fetch_all(&self.context.db).await?)
+        Ok(sqlx::query_as!(ItemRow, "select i.id,i.owner_id,coalesce(u.display_name,u.email) as \"owner_name!\",i.kind,i.amount_ore,i.category,i.comment,i.is_recurring,i.is_mutual,$2::date as \"transaction_date!\" from items i join users u on u.id=i.owner_id where i.owner_id=$1 and i.transaction_date >= $3 and i.transaction_date<$2 and i.is_recurring order by i.transaction_date,i.created_at", user_id, start, previous_month(start)?).fetch_all(&self.context.db).await?)
     }
     async fn category_suggestions(
         &self,

@@ -124,6 +124,9 @@ export function toEditList(data: Data): {
     name: string;
     id: string;
     editables: Map<string, string | boolean | number>;
+    readOnly: boolean;
+    ownerName: string;
+    preview: boolean;
 }[] {
     return (data ?? []).map((d) => {
         const editables: [string, string | boolean | number][] = [
@@ -134,6 +137,9 @@ export function toEditList(data: Data): {
         editables.push(["date", d.transactionDate]);
         return {
             id: d.id,
+            readOnly: !d.canEdit || d.preview,
+            ownerName: d.ownerName,
+            preview: d.preview,
             name: d.category.join(" > "),
             editables: new Map(editables),
         };

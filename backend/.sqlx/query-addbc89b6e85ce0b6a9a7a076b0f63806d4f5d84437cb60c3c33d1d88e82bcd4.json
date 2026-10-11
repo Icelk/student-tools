@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "insert into items (id,owner_id,household_id,kind,amount_ore,category,comment,is_recurring,is_mutual,transaction_date)\n                 select gen_random_uuid(),owner_id,\n                        case when is_mutual then (select household_id from household_members where user_id=$1) else null end,\n                        kind,amount_ore,category,comment,true,\n                        is_mutual and exists(select 1 from household_members where user_id=$1),$2\n                 from items where owner_id=$1 and transaction_date >= $3 and transaction_date < $2 and is_recurring",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "addbc89b6e85ce0b6a9a7a076b0f63806d4f5d84437cb60c3c33d1d88e82bcd4"
+}
